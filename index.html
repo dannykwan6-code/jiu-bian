@@ -90,6 +90,7 @@
     <div id="hudTime" class="hud-stat">00:00</div>
     <div id="hudDevour" class="hud-stat" style="color:#d4a948;">吞噬：0</div>
     <div id="hudCombo" class="hud-combo hidden">連食 x3</div>
+    <div id="hudPack" class="hud-stat hidden" style="color:#c9a7ff;font-size:13px;"></div>
   </div>
   <div id="testSpeed" class="hud-test-speed hidden">TEST SPEED 1x</div>
 </div>
@@ -174,10 +175,13 @@
     // Lv9 XP: cumulative thresholds 0/38/95/175/280/420/590/790 have
     // per-level deltas 38/57/80/105/140/170/200; the last two delta
     // increments are +30/+30, so the next delta is 230 -> 790+230=1020.
-    // Stats stay at the Lv8 row: the Lv9 choice is replaced by a 30s
-    // playable half-human countdown, then victory; only the form,
-    // colours/aura and banner change.
-    { level: 9, xp: 1020, formIndex: 5, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '四變：半人狼王' },
+    // Stats stay at the Lv8 row: Lv9 keeps the three-headed body and
+    // splits off shadow wolves (see GameEngine); the level-up choice
+    // still opens. Lv10 XP continues the delta tail 200->230->260, so
+    // 1020+260=1280; it also needs 30s of pack battle (dual gate in
+    // _gainXp/_update), then the human-form victory. Stats unchanged.
+    { level: 9, xp: 1020, formIndex: 5, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '四變：群狼妖' },
+    { level: 10, xp: 1280, formIndex: 6, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '五變：化形為人' },
   ];
 
   // Only two enemy types (from original sanxiu / xiaoyao, renamed).
@@ -216,7 +220,7 @@
     {
       id: 'wolf',
       name: '狼',
-      forms: ['幼狼', '野狼', '血狼', '雙首妖狼', '三首妖狼', '半人狼王'],
+      forms: ['幼狼', '野狼', '血狼', '雙首妖狼', '三首妖狼', '群狼妖', '化形為人'],
       statMultipliers: { hp: 1.0, speed: 1.0, dmg: 1.0 },
 
       initState(player) {
@@ -530,6 +534,22 @@
       this._tone(330, 0.50, 'sine', 0.14 * m, t + 0.10, this.sfxGain, 220);
     }
 
+    playShadowGrowl() {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      const jitter = 0.85 + Math.random() * 0.3;
+      this._tone(82 * jitter, 0.42, 'sawtooth', 0.16, t, this.sfxGain, 48, 420);
+      this._tone(123 * jitter, 0.34, 'square', 0.07, t + 0.03, this.sfxGain, 62, 560);
+    }
+
+    playHumanTransform() {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      this._tone(523.25, 0.9, 'sine', 0.16, t, this.sfxGain);
+      this._tone(783.99, 0.9, 'sine', 0.13, t + 0.12, this.sfxGain);
+      this._tone(1046.5, 1.1, 'triangle', 0.12, t + 0.24, this.sfxGain);
+    }
+
     playLevelUpConfirm() {
       if (!this.ctx || this.muted) return;
       const t = this.ctx.currentTime;
@@ -599,6 +619,7 @@
 
       this._drawGround(ctx, camX, camY, w / zoom, h / zoom);
       this._drawArenaBoundary(ctx, engine);
+      this._drawShadowWolves(ctx, engine);
       this._drawCorpses(ctx, engine);
       this._drawEnemies(ctx, engine);
       this._drawPlayer(ctx, engine);
@@ -713,6 +734,85 @@
       ctx.setLineDash([14, 18]);
       ctx.beginPath(); ctx.arc(0, 0, radius - 10, engine.time * 0.05, engine.time * 0.05 + Math.PI * 2); ctx.stroke();
       ctx.restore();
+    }
+
+    // Shadow wolves: translucent, a size smaller than the player, drawn
+    // under corpses/enemies/player so they never cover the hero, enemies
+    // or blood-meat crystals (upgrade UI is DOM above the canvas).
+    _drawShadowWolves(ctx, engine) {
+      for (const sw of engine.shadowWolves) {
+        const r = 17 * 1.05;
+        ctx.save();
+        ctx.translate(sw.x, sw.y);
+        const flash = sw.flashTimer > 0;
+        ctx.globalAlpha = flash ? 0.9 : 0.55;
+        // Blood-mist aura + spawn flash.
+        const auraR = r * (flash ? 2.4 : 1.7);
+        const aura = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, auraR);
+        aura.addColorStop(0, flash ? 'rgba(255,120,140,0.55)' : 'rgba(150,80,220,0.30)');
+        aura.addColorStop(1, 'rgba(120,40,160,0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath(); ctx.arc(0, 0, auraR, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath(); ctx.ellipse(0, r * 0.72, r * 1.15, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.rotate(sw.angle);
+        const body = flash ? '#e8d8ff' : '#2c1a3e';
+        const mane = flash ? '#ffffff' : '#8f5fd0';
+        // Tail, legs, body, ears, skull, muzzle, fangs, glowing eyes.
+        ctx.fillStyle = body; ctx.strokeStyle = mane; ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.75, -r * 0.26);
+        ctx.quadraticCurveTo(-r * 1.5, -r * 0.4, -r * 1.75, 0);
+        ctx.quadraticCurveTo(-r * 1.5, r * 0.4, -r * 0.75, r * 0.26);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        for (const leg of [[r * 0.45, -r * 0.55], [r * 0.45, r * 0.55], [-r * 0.5, -r * 0.5], [-r * 0.5, r * 0.5]]) {
+          ctx.beginPath();
+          ctx.ellipse(leg[0], leg[1], r * 0.27, r * 0.15, 0, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(r * 0.8, 0);
+        ctx.quadraticCurveTo(r * 0.55, -r * 0.58, -r * 0.15, -r * 0.6);
+        ctx.quadraticCurveTo(-r * 0.85, -r * 0.4, -r * 0.95, 0);
+        ctx.quadraticCurveTo(-r * 0.85, r * 0.4, -r * 0.15, r * 0.6);
+        ctx.quadraticCurveTo(r * 0.55, r * 0.58, r * 0.8, 0);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(r * 0.48, sgn * r * 0.28);
+          ctx.lineTo(r * 0.82, sgn * r * 0.92);
+          ctx.lineTo(r * 0.98, sgn * r * 0.2);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.ellipse(r * 0.7, 0, r * 0.46, r * 0.43, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.88, -r * 0.28);
+        ctx.quadraticCurveTo(r * 1.28, -r * 0.18, r * 1.52, -r * 0.06);
+        ctx.lineTo(r * 1.56, 0);
+        ctx.lineTo(r * 1.52, r * 0.06);
+        ctx.quadraticCurveTo(r * 1.28, r * 0.18, r * 0.88, r * 0.28);
+        ctx.quadraticCurveTo(r * 1.02, 0, r * 0.88, -r * 0.28);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff4e0';
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(r * 1.14, sgn * r * 0.13);
+          ctx.lineTo(r * 1.3, sgn * r * 0.3);
+          ctx.lineTo(r * 1.38, sgn * r * 0.1);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.save();
+        ctx.shadowColor = '#c9a7ff'; ctx.shadowBlur = 8;
+        ctx.fillStyle = '#d9c2ff';
+        ctx.beginPath();
+        ctx.arc(r * 0.82, -r * 0.21, Math.max(2, r * 0.11), 0, Math.PI * 2);
+        ctx.arc(r * 0.82, r * 0.21, Math.max(2, r * 0.11), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.restore();
+      }
     }
 
     _drawCorpses(ctx, engine) {
@@ -855,7 +955,7 @@
       // Devour pulse: spring offset peaking ~4.3%, smooth rise and fall.
       const pulse = 1 + Math.max(-0.012, Math.min(JB.CONFIG.DEVOUR_PULSE_MAX, p.pulseOffset || 0));
       const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse;
-      const level = Math.max(1, Math.min(9, p.level));
+      const level = Math.max(1, Math.min(10, p.level));
 
       // One distinct look per level, so every level-up visibly changes the
       // wolf (body / mane / accent / aura), not only transform levels.
@@ -868,7 +968,8 @@
         { body: '#3f4f6e', mane: '#a9c6e8', accent: '#d9e6ff', aura: '140,180,230' },
         { body: '#38365c', mane: '#8f9fe8', accent: '#c9d4ff', aura: '130,150,240' },
         { body: '#671a26', mane: '#d4a948', accent: '#f5d061', aura: '230,180,80' },
-        { body: '#241026', mane: '#f5d061', accent: '#fff3c4', aura: '255,210,90' },
+        { body: '#2a1430', mane: '#c94fd0', accent: '#e8b8ff', aura: '190,90,255' },
+        { body: '#4a3418', mane: '#ffe9a8', accent: '#ffffff', aura: '255,225,150' },
       ];
       const look = looks[level - 1];
       const hurtFlash = p.flashTimer > 0;
@@ -933,8 +1034,20 @@
         ctx.stroke();
         ctx.restore();
       }
+      if (level >= 9) {
+        // Fourth, violet pack ring from Lv9 群狼妖 (kept at Lv10).
+        ctx.save();
+        ctx.strokeStyle = accentCol;
+        ctx.globalAlpha = 0.22;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([16, 12]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 2.26, -engine.time * 0.6, -engine.time * 0.6 + Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (level >= 8) {
-        // Third aura ring for the three-headed form (kept at Lv9).
+        // Third aura ring for the three-headed form (kept at Lv9+).
         ctx.save();
         ctx.strokeStyle = accentCol;
         ctx.globalAlpha = 0.26;
@@ -1264,7 +1377,47 @@
       }
     }
 
+    _drawHumanSilhouette(ctx, cx, cy, s, alpha) {
+      // Minimal 化形為人演出: glowing standing figure, no detailed art.
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, s * 1.5);
+      glow.addColorStop(0, 'rgba(255,240,200,0.85)');
+      glow.addColorStop(0.45, 'rgba(245,208,97,0.35)');
+      glow.addColorStop(1, 'rgba(245,208,97,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(cx, cy, s * 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff8e6';
+      ctx.shadowColor = '#f5d061'; ctx.shadowBlur = 26;
+      ctx.beginPath(); ctx.arc(cx, cy - s * 0.78, s * 0.17, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.16, cy - s * 0.56);
+      ctx.lineTo(cx + s * 0.16, cy - s * 0.56);
+      ctx.lineTo(cx + s * 0.34, cy + s * 0.82);
+      ctx.lineTo(cx - s * 0.34, cy + s * 0.82);
+      ctx.closePath(); ctx.fill();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#fff8e6'; ctx.lineWidth = s * 0.11;
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.14, cy - s * 0.42); ctx.lineTo(cx - s * 0.52, cy + s * 0.08);
+      ctx.moveTo(cx + s * 0.14, cy - s * 0.42); ctx.lineTo(cx + s * 0.52, cy + s * 0.08);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     _drawScreenOverlays(ctx, w, h, engine) {
+      if (engine.humanFlashTimer > 0) {
+        const a = Math.min(1, engine.humanFlashTimer / 1.2);
+        ctx.save();
+        const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, Math.max(w, h) * 0.72);
+        g.addColorStop(0, 'rgba(255,248,225,' + (0.92 * a) + ')');
+        g.addColorStop(0.5, 'rgba(245,208,97,' + (0.45 * a) + ')');
+        g.addColorStop(1, 'rgba(245,208,97,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+        this._drawHumanSilhouette(ctx, w / 2, h * 0.5, Math.min(150, h * 0.24), Math.min(1, a + 0.25));
+      }
       if (engine.player.bloodBoilTimer > 0) {
         const g = ctx.createRadialGradient(w / 2, h / 2, w * 0.28, w / 2, h / 2, w * 0.65);
         g.addColorStop(0, 'rgba(180, 20, 20, 0)');
@@ -1302,6 +1455,7 @@
         ctx.save();
         ctx.fillStyle = 'rgba(8, 7, 11, 0.68)';
         ctx.fillRect(0, 0, w, h);
+        this._drawHumanSilhouette(ctx, w / 2, h * 0.5, Math.min(120, h * 0.19), 0.95);
         ctx.textAlign = 'center';
         ctx.lineWidth = 5;
         ctx.strokeStyle = 'rgba(0,0,0,0.75)';
@@ -1517,7 +1671,12 @@
       this.currentChoices = [];
       this.testSpeed = 1;
       if (this.ui.onTestSpeedChange) this.ui.onTestSpeedChange(this.testSpeed);
-      this.victoryCountdown = 0; // >0: Lv9 half-human seconds left
+      this.shadowWolves = []; // Lv9 群狼妖 shadow wolves, hard cap 6
+      this.shadowSpawnTimer = 0; // seconds to next shadow wolf (sim time)
+      this.shadowFireLog = [];
+      this.packBattleTime = 0; // seconds of Lv9 pack battle fought
+      this.packActive = false;
+      this.humanFlashTimer = 0; // Lv10 full-screen light effect
 
       this.player = {
         x: 0, y: 0, vx: 0, vy: 0, angle: 0, radius: 17,
@@ -1580,6 +1739,7 @@
           this.pickLevelUpCard(Math.floor(Math.random() * 3));
         }
       }
+      if (this.humanFlashTimer > 0) this.humanFlashTimer = Math.max(0, this.humanFlashTimer - rawDt);
       if (this.state === 'playing') {
         // Test speed runs N normal-dt simulation substeps per frame
         // (N = testSpeed) instead of one dt x N step, so projectiles and
@@ -1617,20 +1777,24 @@
         this._updateParticles(rawDt);
         this._updateCamera(rawDt);
         if (this.transformFreezeTimer <= 0 && this.state === 'playing') {
-          // Final level: no choice modal; the 30s half-human countdown
-          // (set in _levelUp) runs in normal play, then victory.
-          if (this.player.level >= JB.LEVELS.length) this.pendingLevelUps = 0;
-          else if (this.pendingLevelUps > 0) this._openNextLevelUp();
+          // Lv10 化形為人: no choice modal; the freeze + banner + light
+          // effect play out, then the victory settlement. Lv9 and below
+          // open the choice modal as usual.
+          if (this.player.level >= JB.LEVELS.length) {
+            this.pendingLevelUps = 0;
+            this._triggerVictory();
+          } else if (this.pendingLevelUps > 0) this._openNextLevelUp();
         }
         return;
       }
       const dt = rawDt;
       this.time += dt;
-      if (this.victoryCountdown > 0) {
-        this.victoryCountdown -= dt;
-        if (this.victoryCountdown <= 0) {
-          this.victoryCountdown = 0;
-          this._triggerVictory();
+      if (this.packActive && this.player.level === 9) {
+        this.packBattleTime += dt;
+        // Lv10 dual gate: XP >= 1280 AND 30s of pack battle. XP keeps
+        // accumulating past 1280 while the timer runs (see _gainXp).
+        if (this.packBattleTime >= 30 && this.player.xp >= JB.LEVELS[9].xp) {
+          this._levelUp();
           return;
         }
       }
@@ -1638,6 +1802,7 @@
       this._updateWaves(dt);
       this.charDef.basicAttack(this.player, dt, this);
       this._rebuildGrid();
+      this._updateShadowWolves(dt);
       this._updateEnemies(dt);
       this._updateProjectiles(dt);
       this._updateCorpses(dt);
@@ -1790,9 +1955,9 @@
     }
 
     _updateWaves(dt) {
-      // Enemies keep spawning through the Lv9 countdown; spawning
-      // stops only when victory triggers (state leaves 'playing').
-      if (this.player.level >= JB.LEVELS.length && this.victoryCountdown <= 0) return;
+      // Enemies keep spawning through the Lv9 pack battle; spawning
+      // stops at Lv10 / when victory triggers (state leaves 'playing').
+      if (this.player.level >= JB.LEVELS.length) return;
       const wave = this._getCurrentWave();
       this.spawnTimer -= dt * this.debug.spawnMult;
       if (this.spawnTimer <= 0) {
@@ -1879,6 +2044,91 @@
           e.contactCd = 0.9;
           this.damagePlayer(e.dmg, e);
         }
+      }
+    }
+
+    _spawnShadowWolf() {
+      if (this.shadowWolves.length >= 6) return null; // hard cap, never exceed
+      const p = this.player;
+      const idx = this.shadowWolves.length;
+      const orbitAngle = (idx / 6) * Math.PI * 2 + 0.5;
+      const orbitRadius = 105 + (idx % 3) * 22;
+      const sw = {
+        index: idx,
+        x: p.x + Math.cos(orbitAngle) * orbitRadius,
+        y: p.y + Math.sin(orbitAngle) * orbitRadius,
+        angle: p.angle,
+        orbitAngle, orbitRadius,
+        // Independent cooldowns, staggered so wolves never fire in sync.
+        attackTimer: 0.18 + idx * 0.13,
+        cooldown: 0.42 + (idx % 4) * 0.03, // same order as body 0.38s, slightly longer
+        targetId: null,
+        flashTimer: 0.4,
+      };
+      this.shadowWolves.push(sw);
+      // Blood-mist burst, brief flash (flashTimer) and a low growl.
+      this.spawnParticles(sw.x, sw.y, '#c92a2a', 18, 170, 0.55);
+      this.spawnParticles(sw.x, sw.y, '#c9a7ff', 12, 120, 0.5);
+      this.spawnRing(sw.x, sw.y, 70, '#c94fd0', 0.45);
+      this.audio.playShadowGrowl();
+      return sw;
+    }
+
+    _updateShadowWolves(dt) {
+      if (!this.packActive) return;
+      const p = this.player;
+      // First split spawns 3 at Lv9 (in _levelUp); then +1 every ~5s of
+      // simulation time up to the hard cap of 6.
+      if (this.shadowWolves.length < 6) {
+        this.shadowSpawnTimer -= dt;
+        if (this.shadowSpawnTimer <= 0) {
+          this._spawnShadowWolf();
+          this.shadowSpawnTimer = 5;
+        }
+      }
+      for (const sw of this.shadowWolves) {
+        if (sw.flashTimer > 0) sw.flashTimer = Math.max(0, sw.flashTimer - dt);
+        // Follow/orbit the player with a personal offset, smooth lerp.
+        // Shadow wolves only attack: no blocking, no damage taken, no
+        // collision with enemies or the player.
+        const oa = sw.orbitAngle + this.time * 0.35;
+        const tx = p.x + Math.cos(oa) * sw.orbitRadius;
+        const ty = p.y + Math.sin(oa) * sw.orbitRadius;
+        const k = Math.min(1, dt * 3.5);
+        const mx = (tx - sw.x) * k, my = (ty - sw.y) * k;
+        sw.x += mx; sw.y += my;
+        if (Math.hypot(mx, my) > 0.6) sw.angle = Math.atan2(my, mx);
+        sw.attackTimer -= dt;
+        if (sw.attackTimer > 0) continue;
+        // Independent targeting: nearest enemy, preferring one no other
+        // shadow wolf is locked onto; focus fire only if not enough.
+        const otherIds = this.shadowWolves
+          .filter((o) => o !== sw && o.targetId != null).map((o) => o.targetId);
+        let target = this.findNearestEnemy(sw.x, sw.y, 500, otherIds);
+        if (!target) target = this.findNearestEnemy(sw.x, sw.y, 500);
+        if (!target) { sw.attackTimer = 0.08; continue; }
+        sw.attackTimer = sw.cooldown;
+        sw.targetId = target.id;
+        sw.angle = Math.atan2(target.y - sw.y, target.x - sw.x);
+        // 3 projectiles per volley, each 35% of the player's base
+        // per-projectile damage (getPlayerDamage includes upgrades).
+        const dmg = this.getPlayerDamage() * 0.35;
+        const atkAngle = Math.atan2(target.y - sw.y, target.x - sw.x);
+        for (let i = 0; i < 3; i++) {
+          const a = atkAngle + (i - 1) * 0.15;
+          this.spawnPlayerProjectile({
+            x: sw.x + Math.cos(atkAngle) * 24,
+            y: sw.y + Math.sin(atkAngle) * 24,
+            vx: Math.cos(a) * 580, vy: Math.sin(a) * 580,
+            radius: 7, dmg, pierce: 1, life: 0.95,
+            color: '#c9a7ff', kind: 'shadowClaw', shadowIndex: sw.index,
+          });
+        }
+        this.shadowFireLog.push({
+          wolf: sw.index, time: Math.round(this.time * 100) / 100,
+          targetId: target.id, dmg: Math.round(dmg * 100) / 100,
+        });
+        if (this.shadowFireLog.length > 60) this.shadowFireLog.shift();
       }
     }
 
@@ -2033,8 +2283,11 @@
     _gainXp(amount) {
       const p = this.player;
       if (p.level >= JB.LEVELS.length) return;
-      p.xp += amount;
+      p.xp += amount; // keeps accumulating at Lv9 past the Lv10 threshold
       while (p.level < JB.LEVELS.length && p.xp >= JB.LEVELS[p.level].xp) {
+        // Lv10 also needs 30s of pack battle; hold the level-up until
+        // both conditions are met (_update fires it when the timer ends).
+        if (p.level === 9 && this.packBattleTime < 30) break;
         this._levelUp();
       }
     }
@@ -2052,16 +2305,28 @@
       p.formIndex = lvData.formIndex;
       this.evolveLog.push({ level: p.level, time: this.time, banner: lvData.banner || null });
 
-      // 0.25s freeze + light shake + short banner on transform levels.
-      this.transformFreezeTimer = 0.25;
-      if (p.level >= JB.LEVELS.length) this.victoryCountdown = 30;
+      // 0.25s freeze + light shake + short banner on transform levels;
+      // Lv10 holds a longer freeze for the light effect + silhouette.
+      this.transformFreezeTimer = p.level >= JB.LEVELS.length ? 1.2 : 0.25;
+      if (p.level === 9 && !this.packActive) {
+        // 四變：群狼妖 — three-headed body stays, first split of 3 shadow
+        // wolves appears at once, then +1 every ~5s up to 6.
+        this.packActive = true;
+        this.packBattleTime = 0;
+        this.shadowSpawnTimer = 5;
+        for (let i = 0; i < 3; i++) this._spawnShadowWolf();
+      }
+      if (p.level >= JB.LEVELS.length) {
+        this.humanFlashTimer = 1.2;
+        this.audio.playHumanTransform();
+      }
       if (lvData.transform) {
         this.transformBannerTimer = 1.1;
         this.transformBannerText = lvData.banner;
         this.addShake(0.22, 5);
         this.spawnRing(p.x, p.y, 170, '#d4a948', 0.6);
         this.spawnParticles(p.x, p.y, '#c92a2a', 34, 250, 0.7);
-        this.audio.playTransformRoar(p.level >= 9 ? 1.5 : (p.level >= 6 ? 1.2 : 1.0));
+        this.audio.playTransformRoar(p.level >= 10 ? 1.8 : (p.level >= 9 ? 1.5 : (p.level >= 6 ? 1.2 : 1.0)));
         this.audio.setMusicState(p.level);
       } else {
         this.spawnRing(p.x, p.y, 110, '#38b87c', 0.45);
@@ -2146,7 +2411,6 @@
 
     _triggerVictory() {
       if (this.state === 'victory' || this.state === 'defeat') return;
-      this.victoryCountdown = 0;
       this.state = 'victory';
       this.pendingLevelUps = 0;
       this.transformBannerTimer = 0;
@@ -2250,7 +2514,11 @@
         pulsePct: Math.round((p.pulseOffset || 0) * 1000) / 10,
         bloodBoilGlow: p.bloodBoilGlowTimer > 0,
         heads: p.level >= 8 ? 3 : (p.level >= 6 ? 2 : 1),
-        victoryCountdown: Math.round(this.victoryCountdown * 10) / 10,
+        xp: Math.floor(p.xp),
+        shadowWolves: this.shadowWolves.length,
+        shadowFireLog: this.shadowFireLog.slice(),
+        packBattleTime: Math.round(this.packBattleTime * 10) / 10,
+        victoryCountdown: Math.round(Math.max(0, 30 - this.packBattleTime) * 10) / 10,
         testSpeed: this.testSpeed,
         headTimers: p.charState.headTimers.map((t) => Math.round(t * 100) / 100),
         headFireLog: p.charState.headFireLog.slice(),
@@ -2309,8 +2577,17 @@
     onHudUpdate: function (eng) {
       var p = eng.player;
       document.getElementById('hudLevel').textContent =
-        eng.charDef.forms[p.formIndex] + ' · ' + p.level + ' 級' +
-        (eng.victoryCountdown > 0 ? ' · 化形倒數 ' + Math.ceil(eng.victoryCountdown) : '');
+        eng.charDef.forms[p.formIndex] + ' · ' + p.level + ' 級';
+      var packEl = document.getElementById('hudPack');
+      if (p.level === 9) {
+        var remain = Math.max(0, 30 - eng.packBattleTime);
+        packEl.classList.remove('hidden');
+        packEl.textContent = '影狼 x' + eng.shadowWolves.length +
+          ' · 化形 ' + Math.floor(p.xp) + '/1280 · ' +
+          (remain > 0 ? '群狼戰鬥剩 ' + Math.ceil(remain) + ' 秒' : '群狼戰鬥已滿 30 秒');
+      } else {
+        packEl.classList.add('hidden');
+      }
       document.getElementById('hpFill').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
       document.getElementById('hpText').textContent = Math.ceil(p.hp) + ' / ' + Math.ceil(p.maxHp);
       var curBase = JB.LEVELS[p.level - 1].xp;
