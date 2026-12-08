@@ -165,7 +165,7 @@
     { level: 3, xp: 95,  formIndex: 1, scale: 1.191, hp: 150, dmg: 20, projectiles: 2 },
     { level: 4, xp: 175,  formIndex: 2, scale: 1.299, hp: 195, dmg: 26, projectiles: 3, transform: true, banner: '一變：血狼' },
     { level: 5, xp: 280, formIndex: 2, scale: 1.415, hp: 235, dmg: 27, projectiles: 3 },
-    { level: 6, xp: 420, formIndex: 3, scale: 1.541, hp: 290, dmg: 34, projectiles: 4, transform: true, banner: '二變：嘯月狼' },
+    { level: 6, xp: 420, formIndex: 3, scale: 1.541, hp: 290, dmg: 34, projectiles: 4, transform: true, banner: '二變：雙首妖狼' },
     { level: 7, xp: 590, formIndex: 3, scale: 1.677, hp: 345, dmg: 42, projectiles: 4 },
     { level: 8, xp: 790, formIndex: 4, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '三變：半人狼王' },
   ];
@@ -206,38 +206,104 @@
     {
       id: 'wolf',
       name: '狼',
-      forms: ['幼狼', '野狼', '血狼', '嘯月狼', '半人狼王'],
+      forms: ['幼狼', '野狼', '血狼', '雙首妖狼', '半人狼王'],
       statMultipliers: { hp: 1.0, speed: 1.0, dmg: 1.0 },
 
       initState(player) {
-        player.charState = { attackTimer: 0.25 };
+        // One timer per head. Head 1 only wakes at Lv6 (雙首妖狼); its
+        // timer starts half a cooldown behind head 0 so the two heads
+        // never fire in sync.
+        player.charState = {
+          attackTimer: 0.25,
+          headTimers: [0.25, 0.44],
+          headTargets: [null, null],
+          headLastFireAt: [-10, -10],
+          headFireLog: [],
+          dualHeads: false,
+        };
+      },
+
+      // Muzzle-tip world positions, matching the drawn heads: one centre
+      // head before Lv6, two splayed heads from Lv6 on (kept at Lv8).
+      headTips(player) {
+        const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, player.scale);
+        const cos = Math.cos(player.angle), sin = Math.sin(player.angle);
+        const toWorld = (lx, ly) => ({
+          x: player.x + lx * cos - ly * sin,
+          y: player.y + lx * sin + ly * cos,
+        });
+        if (player.level < 6) return [toWorld(r * 1.6, 0)];
+        return [toWorld(r * 1.56, -r * 0.85), toWorld(r * 1.56, r * 0.85)];
       },
 
       // Barrage: auto-lock nearest enemy; evolution adds projectiles.
+      // Before Lv6 this is the original single-head attack, unchanged.
+      // From Lv6 each head has its own cooldown, locks its own nearest
+      // enemy (preferring a different target from the other head; both
+      // may share the only enemy), and fires the full projectile count
+      // at full damage from its own muzzle.
       basicAttack(player, dt, engine) {
         const cs = player.charState;
-        cs.attackTimer -= dt;
-        if (cs.attackTimer > 0) return;
-        const target = engine.findNearestEnemy(player.x, player.y, 500);
-        if (!target) { cs.attackTimer = 0.08; return; }
-        cs.attackTimer = 0.38;
-        const atkAngle = Math.atan2(target.y - player.y, target.x - player.x);
-        if (Math.hypot(player.vx, player.vy) < 40) player.angle = atkAngle;
-        const count = JB.LEVELS[player.level - 1].projectiles;
-        const dmg = engine.getPlayerDamage();
-        const spread = 0.15;
-        for (let i = 0; i < count; i++) {
-          const off = count === 1 ? 0 : (i - (count - 1) / 2) * spread;
-          const a = atkAngle + off;
-          engine.spawnPlayerProjectile({
-            x: player.x + Math.cos(atkAngle) * 18,
-            y: player.y + Math.sin(atkAngle) * 18,
-            vx: Math.cos(a) * 580, vy: Math.sin(a) * 580,
-            radius: 9, dmg, pierce: 1, life: 0.95,
-            color: player.formIndex >= 2 ? '#ff4757' : '#f0b865', kind: 'clawWave',
-          });
+        const headCount = player.level >= 6 ? 2 : 1;
+        if (headCount === 2 && !cs.dualHeads) {
+          cs.dualHeads = true;
+          cs.headTimers[1] = cs.headTimers[0] + 0.19;
         }
-        engine.audio.playBite();
+        const tips = this.headTips(player);
+        for (let head = 0; head < headCount; head++) {
+          cs.headTimers[head] -= dt;
+          if (head === 0) cs.attackTimer = cs.headTimers[0];
+          if (cs.headTimers[head] > 0) continue;
+          // Keep the two cooldowns staggered: never fire within 0.12s
+          // of the other head; postpone to half a cooldown after it.
+          if (headCount === 2) {
+            const sinceOther = engine.time - cs.headLastFireAt[1 - head];
+            if (sinceOther < 0.12) {
+              cs.headTimers[head] = 0.19 - sinceOther;
+              continue;
+            }
+          }
+          const tip = tips[head];
+          let target = null;
+          if (headCount === 2) {
+            const otherId = cs.headTargets[1 - head];
+            target = engine.findNearestEnemy(tip.x, tip.y, 500, otherId);
+            if (!target) target = engine.findNearestEnemy(tip.x, tip.y, 500);
+          } else {
+            target = engine.findNearestEnemy(player.x, player.y, 500);
+          }
+          if (!target) { cs.headTimers[head] = 0.08; continue; }
+          cs.headTimers[head] = 0.38;
+          cs.headTargets[head] = target.id;
+          cs.headLastFireAt[head] = engine.time;
+          const fromX = headCount === 2 ? tip.x : player.x;
+          const fromY = headCount === 2 ? tip.y : player.y;
+          const atkAngle = Math.atan2(target.y - fromY, target.x - fromX);
+          if (head === 0 && Math.hypot(player.vx, player.vy) < 40) {
+            player.angle = Math.atan2(target.y - player.y, target.x - player.x);
+          }
+          const count = JB.LEVELS[player.level - 1].projectiles;
+          const dmg = engine.getPlayerDamage();
+          const spread = 0.15;
+          for (let i = 0; i < count; i++) {
+            const off = count === 1 ? 0 : (i - (count - 1) / 2) * spread;
+            const a = atkAngle + off;
+            engine.spawnPlayerProjectile({
+              x: headCount === 2 ? tip.x : player.x + Math.cos(atkAngle) * 18,
+              y: headCount === 2 ? tip.y : player.y + Math.sin(atkAngle) * 18,
+              vx: Math.cos(a) * 580, vy: Math.sin(a) * 580,
+              radius: 9, dmg, pierce: 1, life: 0.95,
+              color: player.formIndex >= 2 ? '#ff4757' : '#f0b865', kind: 'clawWave',
+              headIndex: head,
+            });
+          }
+          cs.headFireLog.push({
+            head, time: Math.round(engine.time * 100) / 100,
+            targetId: target.id, x: Math.round(tip.x), y: Math.round(tip.y),
+          });
+          if (cs.headFireLog.length > 40) cs.headFireLog.shift();
+          engine.audio.playBite();
+        }
       },
     },
   ];
@@ -927,93 +993,140 @@
       }
       ctx.globalAlpha = 1;
 
-      // Horns from Lv6, larger and gilded at Lv8 (still a wolf silhouette).
-      if (level >= 6) {
-        const hornS = level >= 8 ? 1.3 : 1.0;
-        ctx.strokeStyle = accentCol;
-        ctx.lineWidth = Math.max(2.4, r * 0.15);
-        ctx.lineCap = 'round';
-        for (const sgn of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(r * 0.52, sgn * r * 0.36);
-          ctx.quadraticCurveTo(r * 0.22, sgn * r * 0.92 * hornS, -r * 0.08, sgn * r * 1.04 * hornS);
-          ctx.stroke();
+      // One wolf head (horns, ears, skull, muzzle, fangs, eyes),
+      // drawn once before Lv6 and twice from Lv6 on.
+      const drawHead = () => {
+        // Horns from Lv6, larger and gilded at Lv8 (still a wolf silhouette).
+        if (level >= 6) {
+          const hornS = level >= 8 ? 1.3 : 1.0;
+          ctx.strokeStyle = accentCol;
+          ctx.lineWidth = Math.max(2.4, r * 0.15);
+          ctx.lineCap = 'round';
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(r * 0.52, sgn * r * 0.36);
+            ctx.quadraticCurveTo(r * 0.22, sgn * r * 0.92 * hornS, -r * 0.08, sgn * r * 1.04 * hornS);
+            ctx.stroke();
+          }
         }
-      }
 
-      // Pointed wolf ears, taller every level, with inner-ear accent.
-      const earTip = r * (0.84 + level * 0.028);
-      for (const sgn of [-1, 1]) {
+        // Pointed wolf ears, taller every level, with inner-ear accent.
+        const earTip = r * (0.84 + level * 0.028);
+        for (const sgn of [-1, 1]) {
+          ctx.fillStyle = bodyCol;
+          ctx.strokeStyle = maneCol;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.5, sgn * r * 0.3);
+          ctx.lineTo(r * 0.86, sgn * earTip);
+          ctx.lineTo(r * 1.02, sgn * r * 0.22);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = accentCol;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.66, sgn * r * 0.34);
+          ctx.lineTo(r * 0.86, sgn * earTip * 0.8);
+          ctx.lineTo(r * 0.92, sgn * r * 0.3);
+          ctx.closePath(); ctx.fill();
+        }
+
+        // Skull.
         ctx.fillStyle = bodyCol;
         ctx.strokeStyle = maneCol;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(r * 0.5, sgn * r * 0.3);
-        ctx.lineTo(r * 0.86, sgn * earTip);
-        ctx.lineTo(r * 1.02, sgn * r * 0.22);
+        ctx.ellipse(r * 0.72, 0, r * 0.48, r * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+
+        // Long tapered muzzle and nose.
+        ctx.beginPath();
+        ctx.moveTo(r * 0.9, -r * 0.3);
+        ctx.quadraticCurveTo(r * 1.3, -r * 0.2, r * 1.56, -r * 0.07);
+        ctx.lineTo(r * 1.6, 0);
+        ctx.lineTo(r * 1.56, r * 0.07);
+        ctx.quadraticCurveTo(r * 1.3, r * 0.2, r * 0.9, r * 0.3);
+        ctx.quadraticCurveTo(r * 1.05, 0, r * 0.9, -r * 0.3);
         ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = accentCol;
+        ctx.fillStyle = p.bloodBoilGlowTimer > 0 ? '#ff2a2a' : '#160d10';
         ctx.beginPath();
-        ctx.moveTo(r * 0.66, sgn * r * 0.34);
-        ctx.lineTo(r * 0.86, sgn * earTip * 0.8);
-        ctx.lineTo(r * 0.92, sgn * r * 0.3);
-        ctx.closePath(); ctx.fill();
-      }
+        ctx.ellipse(r * 1.56, 0, r * 0.11, r * 0.09, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Skull.
-      ctx.fillStyle = bodyCol;
-      ctx.strokeStyle = maneCol;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.ellipse(r * 0.72, 0, r * 0.48, r * 0.45, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+        // Fangs, more prominent from Lv4.
+        const fang = r * (level >= 4 ? 0.2 : 0.13);
+        ctx.fillStyle = '#fff4e0';
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(r * 1.18, sgn * r * 0.15);
+          ctx.lineTo(r * 1.34, sgn * (r * 0.15 + fang));
+          ctx.lineTo(r * 1.42, sgn * r * 0.12);
+          ctx.closePath(); ctx.fill();
+        }
 
-      // Long tapered muzzle and nose.
-      ctx.beginPath();
-      ctx.moveTo(r * 0.9, -r * 0.3);
-      ctx.quadraticCurveTo(r * 1.3, -r * 0.2, r * 1.56, -r * 0.07);
-      ctx.lineTo(r * 1.6, 0);
-      ctx.lineTo(r * 1.56, r * 0.07);
-      ctx.quadraticCurveTo(r * 1.3, r * 0.2, r * 0.9, r * 0.3);
-      ctx.quadraticCurveTo(r * 1.05, 0, r * 0.9, -r * 0.3);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = p.bloodBoilGlowTimer > 0 ? '#ff2a2a' : '#160d10';
-      ctx.beginPath();
-      ctx.ellipse(r * 1.56, 0, r * 0.11, r * 0.09, 0, 0, Math.PI * 2);
-      ctx.fill();
+        // Forehead marking from Lv5.
+        if (level >= 5) {
+          ctx.fillStyle = accentCol;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.66, 0);
+          ctx.lineTo(r * 0.54, -r * 0.13);
+          ctx.lineTo(r * 0.42, 0);
+          ctx.lineTo(r * 0.54, r * 0.13);
+          ctx.closePath(); ctx.fill();
+        }
 
-      // Fangs, more prominent from Lv4.
-      const fang = r * (level >= 4 ? 0.2 : 0.13);
-      ctx.fillStyle = '#fff4e0';
-      for (const sgn of [-1, 1]) {
+        // Glowing eyes.
+        ctx.save();
+        ctx.shadowColor = level >= 4 ? '#ff3333' : '#f5b841';
+        ctx.shadowBlur = 9;
+        ctx.fillStyle = level >= 4 ? '#ff4444' : '#f5b841';
         ctx.beginPath();
-        ctx.moveTo(r * 1.18, sgn * r * 0.15);
-        ctx.lineTo(r * 1.34, sgn * (r * 0.15 + fang));
-        ctx.lineTo(r * 1.42, sgn * r * 0.12);
-        ctx.closePath(); ctx.fill();
-      }
+        ctx.arc(r * 0.84, -r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
+        ctx.arc(r * 0.84, r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
 
-      // Forehead marking from Lv5.
-      if (level >= 5) {
-        ctx.fillStyle = accentCol;
-        ctx.beginPath();
-        ctx.moveTo(r * 0.66, 0);
-        ctx.lineTo(r * 0.54, -r * 0.13);
-        ctx.lineTo(r * 0.42, 0);
-        ctx.lineTo(r * 0.54, r * 0.13);
-        ctx.closePath(); ctx.fill();
+      if (level >= 6) {
+        // Twin heads from Lv6 (kept through Lv8): a spirit-aura glow and
+        // a neck for each head, then the head drawn twice, splayed left
+        // and right — two muzzles, two pairs of ears, at 90% size so it
+        // does not cover enemies or the HUD.
+        for (const sgn of [-1, 1]) {
+          const aura = ctx.createRadialGradient(
+            r * 0.92, sgn * r * 0.39, r * 0.1, r * 0.92, sgn * r * 0.39, r * 0.95);
+          aura.addColorStop(0, 'rgba(' + look.aura + ', 0.38)');
+          aura.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(r * 0.92, sgn * r * 0.39, r * 0.95, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.lineCap = 'round';
+        for (const sgn of [-1, 1]) {
+          ctx.strokeStyle = maneCol;
+          ctx.lineWidth = r * 0.58;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.22, sgn * r * 0.3);
+          ctx.lineTo(r * 0.92, sgn * r * 0.39);
+          ctx.stroke();
+          ctx.strokeStyle = bodyCol;
+          ctx.lineWidth = r * 0.46;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.22, sgn * r * 0.3);
+          ctx.lineTo(r * 0.92, sgn * r * 0.39);
+          ctx.stroke();
+        }
+        for (const sgn of [-1, 1]) {
+          ctx.save();
+          ctx.translate(r * 0.28, sgn * r * 0.6);
+          ctx.rotate(sgn * 0.62);
+          ctx.scale(0.9, 0.9);
+          ctx.translate(-r * 0.28, -sgn * r * 0.6);
+          drawHead();
+          ctx.restore();
+        }
+      } else {
+        drawHead();
       }
-
-      // Glowing eyes.
-      ctx.save();
-      ctx.shadowColor = level >= 4 ? '#ff3333' : '#f5b841';
-      ctx.shadowBlur = 9;
-      ctx.fillStyle = level >= 4 ? '#ff4444' : '#f5b841';
-      ctx.beginPath();
-      ctx.arc(r * 0.84, -r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
-      ctx.arc(r * 0.84, r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
 
       ctx.restore();
     }
@@ -1869,7 +1982,7 @@
         this.addShake(0.22, 5);
         this.spawnRing(p.x, p.y, 170, '#d4a948', 0.6);
         this.spawnParticles(p.x, p.y, '#c92a2a', 34, 250, 0.7);
-        this.audio.playTransformRoar(1.0);
+        this.audio.playTransformRoar(p.level === 6 ? 1.2 : 1.0);
         this.audio.setMusicState(p.level);
       } else {
         this.spawnRing(p.x, p.y, 110, '#38b87c', 0.45);
@@ -1987,12 +2100,13 @@
       return this.enemies.find((e) => e.id === id) || null;
     }
 
-    findNearestEnemy(x, y, maxRadius) {
+    findNearestEnemy(x, y, maxRadius, excludeId) {
       const list = this.grid.query(x, y, maxRadius);
       let best = null;
       let bestD2 = maxRadius * maxRadius;
       for (let i = 0; i < list.length; i++) {
         const e = list[i];
+        if (excludeId != null && e.id === excludeId) continue;
         const d2 = (e.x - x) ** 2 + (e.y - y) ** 2;
         if (d2 < bestD2) {
           bestD2 = d2;
@@ -2055,6 +2169,9 @@
         scale: Math.round(p.scale * 100) / 100,
         pulsePct: Math.round((p.pulseOffset || 0) * 1000) / 10,
         bloodBoilGlow: p.bloodBoilGlowTimer > 0,
+        heads: p.level >= 6 ? 2 : 1,
+        headTimers: p.charState.headTimers.map((t) => Math.round(t * 100) / 100),
+        headFireLog: p.charState.headFireLog.slice(),
         evolveLog: this.evolveLog.slice(),
       };
     }
