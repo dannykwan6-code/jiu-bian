@@ -1130,6 +1130,49 @@
         ctx.fillText(engine.transformBannerText, w / 2, h * 0.32);
         ctx.restore();
       }
+      if (engine.state === 'victory') {
+        // Minimal victory settlement drawn on the existing canvas scene:
+        // the wolf and battlefield stay visible behind a dark veil, with
+        // the title above it and the run stats below it.
+        const p = engine.player;
+        const formName = engine.charDef.forms[p.formIndex] || engine.charDef.forms[0];
+        const totalSec = Math.max(0, Math.floor(engine.time));
+        const timeText = String(Math.floor(totalSec / 60)).padStart(2, '0') + ':' +
+          String(totalSec % 60).padStart(2, '0');
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 7, 11, 0.68)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.shadowColor = 'rgba(201, 42, 42, 0.8)';
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = '#f5d061';
+        ctx.font = '900 ' + Math.min(56, Math.max(34, w * 0.11)) + 'px "Noto Serif TC", serif';
+        ctx.strokeText('《九變》', w / 2, h * 0.2);
+        ctx.fillText('《九變》', w / 2, h * 0.2);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#efe6d5';
+        ctx.font = 'bold ' + Math.min(26, Math.max(19, w * 0.05)) + 'px "Noto Serif TC", serif';
+        ctx.strokeText('勝利 · ' + formName, w / 2, h * 0.2 + 44);
+        ctx.fillText('勝利 · ' + formName, w / 2, h * 0.2 + 44);
+        ctx.font = Math.min(19, Math.max(15, w * 0.04)) + 'px "Noto Serif TC", serif';
+        const stats = [
+          '吞噬：' + p.devourCount,
+          '最高連食：x' + p.maxCombo,
+          '遊戲時間：' + timeText,
+        ];
+        stats.forEach((line, i) => {
+          const y = h * 0.72 + i * 32;
+          ctx.strokeText(line, w / 2, y);
+          ctx.fillText(line, w / 2, y);
+        });
+        ctx.fillStyle = '#f5d061';
+        ctx.font = 'bold ' + Math.min(20, Math.max(16, w * 0.042)) + 'px "Noto Serif TC", serif';
+        ctx.strokeText('按 Enter 重新開始', w / 2, h * 0.72 + 118);
+        ctx.fillText('按 Enter 重新開始', w / 2, h * 0.72 + 118);
+        ctx.restore();
+      }
       if (engine.state === 'playing' && engine.time < 14) {
         const msg = engine.time < 7
           ? 'WASD / 方向鍵移動 · 彈幕自動攻擊'
@@ -1211,7 +1254,7 @@
       this.audio = new JB.AudioManager();
       this.grid = new SpatialGrid(120);
 
-      this.state = 'menu'; // menu | playing | paused | levelup | defeat
+      this.state = 'menu'; // menu | playing | paused | levelup | defeat | victory
       const defaultId = JB.CHARACTERS[0].id;
       this.selectedCharId = defaultId;
       this.charDef = JB.getCharacter(defaultId);
@@ -1246,8 +1289,8 @@
           if (k === '1' || k === '2' || k === '3') this.pickLevelUpCard(parseInt(k, 10) - 1);
           return;
         }
-        if (this.state === 'menu' || this.state === 'defeat') {
-          if (e.key === 'Enter' || k === ' ') this.startRun(this.selectedCharId);
+        if (this.state === 'menu' || this.state === 'defeat' || this.state === 'victory') {
+          if (e.key === 'Enter' || k === ' ' || k === 'r') this.startRun(this.selectedCharId);
           return;
         }
         if (this.state === 'playing') {
@@ -1267,6 +1310,8 @@
       };
       this.canvas.addEventListener('pointerdown', (e) => {
         this.audio.unlock();
+        // Touch devices have no Enter key: tap the victory screen to restart.
+        if (this.state === 'victory') { this.startRun(this.selectedCharId); return; }
         this.mouse.down = true;
         setPointer(e);
       });
@@ -1365,8 +1410,10 @@
         this._update(rawDt);
         this.renderer.render(this);
         if (this.ui.onHudUpdate) this.ui.onHudUpdate(this);
-      } else if (this.state === 'paused' || this.state === 'levelup' || this.state === 'defeat') {
+      } else if (this.state === 'paused' || this.state === 'levelup' || this.state === 'defeat' || this.state === 'victory') {
         if (this.transformBannerTimer > 0) this.transformBannerTimer = Math.max(0, this.transformBannerTimer - rawDt);
+        // Let the victory ring/particles finish over the frozen scene.
+        if (this.state === 'victory') this._updateParticles(rawDt);
         this.renderer.render(this);
       }
 
@@ -1387,8 +1434,11 @@
         this.transformFreezeTimer = Math.max(0, this.transformFreezeTimer - rawDt);
         this._updateParticles(rawDt);
         this._updateCamera(rawDt);
-        if (this.transformFreezeTimer <= 0 && this.pendingLevelUps > 0 && this.state === 'playing') {
-          this._openNextLevelUp();
+        if (this.transformFreezeTimer <= 0 && this.state === 'playing') {
+          // Reaching the final level ends the run: victory replaces the
+          // level-up choice once the transform freeze finishes.
+          if (this.player.level >= JB.LEVELS.length) this._triggerVictory();
+          else if (this.pendingLevelUps > 0) this._openNextLevelUp();
         }
         return;
       }
@@ -1550,6 +1600,8 @@
     }
 
     _updateWaves(dt) {
+      // No more normal enemies once the final level is reached.
+      if (this.player.level >= JB.LEVELS.length) return;
       const wave = this._getCurrentWave();
       this.spawnTimer -= dt * this.debug.spawnMult;
       if (this.spawnTimer <= 0) {
@@ -1900,6 +1952,17 @@
       }
     }
 
+    _triggerVictory() {
+      if (this.state === 'victory' || this.state === 'defeat') return;
+      this.state = 'victory';
+      this.pendingLevelUps = 0;
+      this.transformBannerTimer = 0;
+      this.audio.stopMusic();
+      this.spawnRing(this.player.x, this.player.y, 190, '#d4a948', 0.8);
+      this.spawnParticles(this.player.x, this.player.y, '#f5d061', 36, 240, 0.8);
+      if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+    }
+
     _triggerDefeat() {
       if (this.state === 'defeat') return;
       this.state = 'defeat';
@@ -2036,6 +2099,7 @@
       if (state === 'menu') { els.hud.classList.add('hidden'); els.start.classList.remove('hidden'); }
       else if (state === 'playing') { els.hud.classList.remove('hidden'); }
       else if (state === 'paused') { els.hud.classList.remove('hidden'); els.pause.classList.remove('hidden'); }
+      else if (state === 'victory') { els.hud.classList.add('hidden'); }
     },
     onHudUpdate: function (eng) {
       var p = eng.player;
