@@ -42,6 +42,12 @@
   .bar-fill-xp{height:100%;background:linear-gradient(90deg,#1f7a53,#38b87c);transition:width .08s;}
   .bar-text{position:absolute;inset:0;font-size:10px;line-height:12px;text-align:center;color:#fff;text-shadow:0 1px 2px #000;}
   .hud-stat{font-size:15px;font-weight:bold;text-shadow:0 2px 4px #000;margin-bottom:4px;}
+  .hud-traits{display:flex;gap:6px;margin-top:6px;}
+  .trait-slot{min-width:52px;padding:3px 8px;border:1px solid rgba(212,169,72,.45);border-radius:4px;
+    background:rgba(0,0,0,.62);font-size:12px;font-weight:bold;text-align:center;color:var(--muted);}
+  .trait-slot.filled{color:#fff;}
+  .trait-slot.flame{border-color:#ff7a1a;color:#ffb37a;box-shadow:0 0 10px rgba(255,122,26,.45);}
+  .trait-slot.iron{border-color:#cfd8e3;color:#e8eef6;box-shadow:0 0 10px rgba(190,205,225,.4);}
   .hud-combo{font-size:20px;color:var(--blood-bright);font-weight:900;text-shadow:0 0 10px rgba(255,71,87,.7);}
   .hud-test-speed{position:absolute;left:16px;font-size:11px;letter-spacing:1px;color:var(--muted);
     text-shadow:0 1px 3px #000;bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));}
@@ -90,6 +96,7 @@
     <div id="hudLevel" class="level-badge">幼狼</div>
     <div class="bar-wrap"><div id="hpFill" class="bar-fill-hp" style="width:100%"></div><div id="hpText" class="bar-text">100 / 100</div></div>
     <div class="bar-wrap xp"><div id="xpFill" class="bar-fill-xp" style="width:0%"></div></div>
+    <div id="hudTraits" class="hud-traits"></div>
   </div>
   <div class="hud-tr">
     <div id="hudTime" class="hud-stat">00:00</div>
@@ -104,6 +111,12 @@
   <div class="modal-title">妖力滿溢 · 擇一演化</div>
   <div class="modal-sub">按 1 / 2 / 3 或點擊</div>
   <div id="cardsRow" class="cards-row"></div>
+</div>
+
+<div id="traitModal" class="modal-overlay hidden">
+  <div class="modal-title" id="traitTitle">吞噬特性</div>
+  <div class="modal-sub" id="traitSub">特性槽已滿 · 按 1 / 2 / 3 替換 · Esc 放棄</div>
+  <div id="traitCards" class="cards-row"></div>
 </div>
 
 <div id="pauseModal" class="modal-overlay hidden">
@@ -164,6 +177,10 @@
     EARLY_DMG_HALVE_TIME: 20,
     ENEMY_HP_SCALE_PER_MIN: 0.12,
     ENEMY_DMG_SCALE_PER_MIN: 0.06,
+    // Elite enemies (v1): first at 24s, then every 26-34s, max 1 alive.
+    ELITE_FIRST_AT: 24,
+    ELITE_INTERVAL_MIN: 26,
+    ELITE_INTERVAL_MAX: 34,
   };
 
   // Day 1-2 pacing: small evolve ~10-15s, big evolve ~30-45s.
@@ -199,6 +216,25 @@
       id: 'xiaoyao', name: '獵犬', hp: 10, dmg: 5, xp: 2,
       speed: 128, radius: 12, color: '#7a5c38', accent: '#c9a35f', ai: 'melee',
     },
+    // Elites: distinct silhouettes/aura, slower, far tougher, drop a
+    // devour trait crystal. Spawned on their own timer, never in waves.
+    flameElite: {
+      id: 'flameElite', name: '火焰精英', hp: 130, dmg: 10, xp: 20,
+      speed: 54, radius: 19, color: '#7a2408', accent: '#ff7a1a', ai: 'melee',
+      elite: 'flame', trait: 'yanshi',
+    },
+    ironElite: {
+      id: 'ironElite', name: '鐵甲精英', hp: 240, dmg: 12, xp: 20,
+      speed: 46, radius: 20, color: '#4a5058', accent: '#cfd8e3', ai: 'melee',
+      elite: 'iron', trait: 'tiequ',
+    },
+  };
+
+  // Devour traits from elites. Conservative v1 values:
+  // 炎噬 burn = 12%/s of the hit for 2s; 鐵軀 = 15% damage reduction.
+  JB.TRAITS = {
+    yanshi: { id: 'yanshi', name: '炎噬', desc: '攻擊帶火焰拖尾，命中灼燒 2 秒', color: '#ff7a1a', slotClass: 'flame' },
+    tiequ: { id: 'tiequ', name: '鐵軀', desc: '護甲光效，受傷 -15%', color: '#cfd8e3', slotClass: 'iron' },
   };
 
   JB.WAVES = [
@@ -329,7 +365,11 @@
               y: headCount > 1 ? tip.y : player.y + Math.sin(atkAngle) * 18,
               vx: Math.cos(a) * 580, vy: Math.sin(a) * 580,
               radius: 9, dmg, pierce: 1, life: 0.95,
-              color: player.formIndex >= 2 ? '#ff4757' : '#f0b865', kind: 'clawWave',
+              // 炎噬 trait: main-body attacks burn; shadow wolves unchanged.
+              color: (player.traits && player.traits.includes('yanshi'))
+                ? '#ff7a1a' : (player.formIndex >= 2 ? '#ff4757' : '#f0b865'),
+              traitFire: !!(player.traits && player.traits.includes('yanshi')),
+              kind: 'clawWave',
               headIndex: head,
             });
           }
@@ -877,23 +917,35 @@
         }
         ctx.scale(sx, sy);
 
-        // Glow halo so the crystal reads at a glance.
-        const glowR = c.radius * 2.1;
+        // Glow halo so the crystal reads at a glance. Elite trait
+        // crystals glow in their trait colour and are drawn larger.
+        const traitDef = c.trait ? JB.TRAITS[c.trait] : null;
+        const glowR = c.radius * (traitDef ? 3.0 : 2.1);
         const g = ctx.createRadialGradient(0, 0, 2, 0, 0, glowR);
-        g.addColorStop(0, 'rgba(255, 70, 70, 0.5)');
-        g.addColorStop(0.55, 'rgba(201, 42, 42, 0.22)');
-        g.addColorStop(1, 'rgba(201, 42, 42, 0)');
+        if (traitDef && c.trait === 'yanshi') {
+          g.addColorStop(0, 'rgba(255, 150, 40, 0.75)');
+          g.addColorStop(0.55, 'rgba(255, 90, 10, 0.35)');
+          g.addColorStop(1, 'rgba(255, 90, 10, 0)');
+        } else if (traitDef) {
+          g.addColorStop(0, 'rgba(220, 232, 245, 0.7)');
+          g.addColorStop(0.55, 'rgba(160, 180, 205, 0.32)');
+          g.addColorStop(1, 'rgba(160, 180, 205, 0)');
+        } else {
+          g.addColorStop(0, 'rgba(255, 70, 70, 0.5)');
+          g.addColorStop(0.55, 'rgba(201, 42, 42, 0.22)');
+          g.addColorStop(1, 'rgba(201, 42, 42, 0)');
+        }
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(0, 0, glowR, 0, Math.PI * 2); ctx.fill();
 
         // Blood-meat crystal: faceted diamond with white-hot core.
-        const r = c.radius * 0.78;
+        const r = c.radius * (traitDef ? 1.15 : 0.78);
         const bob = c.flying ? 0 : Math.sin(engine.time * 4 + c.seed) * 2.5;
         ctx.translate(0, bob - 4);
-        ctx.shadowColor = '#ff3030';
+        ctx.shadowColor = traitDef ? traitDef.color : '#ff3030';
         ctx.shadowBlur = 16;
-        ctx.fillStyle = '#c92a2a';
-        ctx.strokeStyle = '#ffb3ab';
+        ctx.fillStyle = traitDef ? (c.trait === 'yanshi' ? '#e85d04' : '#8fa3b8') : '#c92a2a';
+        ctx.strokeStyle = traitDef ? '#ffffff' : '#ffb3ab';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(0, -r * 1.25);
@@ -903,12 +955,28 @@
         ctx.lineTo(-r * 0.72, -r * 0.25);
         ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.shadowBlur = 0;
-        ctx.fillStyle = 'rgba(255, 120, 110, 0.85)';
+        ctx.fillStyle = traitDef ? 'rgba(255,255,255,0.55)' : 'rgba(255, 120, 110, 0.85)';
         ctx.beginPath();
         ctx.moveTo(0, -r * 1.25); ctx.lineTo(r * 0.72, -r * 0.25); ctx.lineTo(0, r * 0.1);
         ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#fff1e8';
         ctx.beginPath(); ctx.arc(0, -r * 0.15, r * 0.26, 0, Math.PI * 2); ctx.fill();
+        if (traitDef) {
+          // Orbiting sparks + trait name so the drop reads instantly.
+          ctx.fillStyle = traitDef.color;
+          for (let k = 0; k < 5; k++) {
+            const a = engine.time * 3.2 + c.seed + k * (Math.PI * 2 / 5);
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * r * 1.7, Math.sin(a) * r * 1.15 - 4, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.font = 'bold 15px "Noto Serif TC", serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+          ctx.strokeText('特性 · ' + traitDef.name, 0, -r * 1.75);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText('特性 · ' + traitDef.name, 0, -r * 1.75);
+        }
         ctx.restore();
       }
     }
@@ -917,6 +985,33 @@
       for (const e of engine.enemies) {
         ctx.save();
         ctx.translate(e.x, e.y);
+        if (e.elite === 'flame') {
+          // Red-orange aura + flickering flame tongues (not a scaled mob).
+          const flick = 1 + Math.sin(engine.time * 11 + e.id) * 0.12;
+          const ag = ctx.createRadialGradient(0, 0, e.radius * 0.4, 0, 0, e.radius * 2.5 * flick);
+          ag.addColorStop(0, 'rgba(255,140,30,0.55)');
+          ag.addColorStop(0.55, 'rgba(230,70,5,0.28)');
+          ag.addColorStop(1, 'rgba(230,70,5,0)');
+          ctx.fillStyle = ag;
+          ctx.beginPath(); ctx.arc(0, 0, e.radius * 2.5 * flick, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,122,26,0.85)';
+          for (let k = 0; k < 7; k++) {
+            const a = (k / 7) * Math.PI * 2 + engine.time * 2.4;
+            const fx = Math.cos(a) * e.radius * 1.25, fy = Math.sin(a) * e.radius * 1.25;
+            ctx.beginPath();
+            ctx.moveTo(fx, fy);
+            ctx.lineTo(fx + Math.cos(a + 0.5) * e.radius * 0.55, fy + Math.sin(a + 0.5) * e.radius * 0.55);
+            ctx.lineTo(fx + Math.cos(a) * e.radius * (0.75 + 0.3 * Math.sin(engine.time * 13 + k)), fy + Math.sin(a) * e.radius * 0.75);
+            ctx.closePath(); ctx.fill();
+          }
+        } else if (e.elite === 'iron') {
+          // Cold steel sheen ring behind the armour plates.
+          const ag = ctx.createRadialGradient(0, 0, e.radius * 0.5, 0, 0, e.radius * 2.1);
+          ag.addColorStop(0, 'rgba(205,216,227,0.34)');
+          ag.addColorStop(1, 'rgba(205,216,227,0)');
+          ctx.fillStyle = ag;
+          ctx.beginPath(); ctx.arc(0, 0, e.radius * 2.1, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
         ctx.beginPath();
         ctx.ellipse(0, e.radius * 0.72, e.radius * 0.9, e.radius * 0.42, 0, 0, Math.PI * 2);
@@ -925,7 +1020,74 @@
         const body = flash ? '#ffffff' : e.color;
         const accent = flash ? '#ffffff' : e.accent;
         ctx.rotate(e.angle || 0);
-        if (e.typeId === 'xiaoyao') {
+        if (e.elite === 'flame') {
+          // Charred beast: spiked mane, horns, ember eyes, open jaw.
+          ctx.fillStyle = body; ctx.strokeStyle = accent; ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2;
+            const rr = e.radius * (k % 2 ? 0.92 : 1.28);
+            const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.moveTo(e.radius * 0.35, -e.radius * 0.8);
+          ctx.lineTo(e.radius * 1.15, -e.radius * 1.35);
+          ctx.lineTo(e.radius * 0.85, -e.radius * 0.45);
+          ctx.moveTo(e.radius * 0.35, e.radius * 0.8);
+          ctx.lineTo(e.radius * 1.15, e.radius * 1.35);
+          ctx.lineTo(e.radius * 0.85, e.radius * 0.45);
+          ctx.fill();
+          ctx.fillStyle = flash ? '#fff' : '#ffd23f';
+          ctx.shadowColor = '#ff7a1a'; ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(e.radius * 0.55, -e.radius * 0.32, 3.2, 0, Math.PI * 2);
+          ctx.arc(e.radius * 0.55, e.radius * 0.32, 3.2, 0, Math.PI * 2);
+          ctx.fill(); ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ffb37a';
+          ctx.beginPath();
+          ctx.moveTo(e.radius * 1.05, 0);
+          ctx.lineTo(e.radius * 0.45, -e.radius * 0.28);
+          ctx.lineTo(e.radius * 0.45, e.radius * 0.28);
+          ctx.closePath(); ctx.fill();
+        } else if (e.elite === 'iron') {
+          // Armoured brute: hexagonal plate shell, rivets, visor slit.
+          ctx.fillStyle = body; ctx.strokeStyle = accent; ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+            const px = Math.cos(a) * e.radius * 1.12, py = Math.sin(a) * e.radius * 1.12;
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = flash ? '#fff' : '#79828e'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, e.radius * 0.72, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(-e.radius * 0.72, 0); ctx.lineTo(e.radius * 0.72, 0);
+          ctx.moveTo(0, -e.radius * 0.72); ctx.lineTo(0, e.radius * 0.72);
+          ctx.stroke();
+          ctx.fillStyle = accent;
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * e.radius * 0.92, Math.sin(a) * e.radius * 0.92, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Metallic sheen sweep.
+          const sweep = ((engine.time * 0.7 + e.id * 0.37) % 1.6) - 0.3;
+          ctx.save();
+          ctx.beginPath(); ctx.arc(0, 0, e.radius * 1.05, 0, Math.PI * 2); ctx.clip();
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          ctx.translate(sweep * e.radius * 2, 0); ctx.rotate(0.6);
+          ctx.fillRect(-e.radius * 0.16, -e.radius * 1.4, e.radius * 0.32, e.radius * 2.8);
+          ctx.restore();
+          ctx.fillStyle = flash ? '#fff' : '#ff4757';
+          ctx.shadowColor = '#ff4757'; ctx.shadowBlur = 8;
+          ctx.fillRect(e.radius * 0.28, -e.radius * 0.42, e.radius * 0.5, 4);
+          ctx.shadowBlur = 0;
+        } else if (e.typeId === 'xiaoyao') {
           // Hunting dog: elongated body, snout, ears, tail.
           ctx.fillStyle = body; ctx.strokeStyle = accent; ctx.lineWidth = 1.8;
           ctx.beginPath();
@@ -964,7 +1126,33 @@
           ctx.strokeStyle = accent; ctx.stroke();
         }
         ctx.restore();
-        if (e.hp < e.maxHp) {
+        if (e.burnTimer > 0) {
+          ctx.fillStyle = 'rgba(255,140,30,0.9)';
+          for (let k = 0; k < 3; k++) {
+            const a = engine.time * 9 + k * 2.1 + e.id;
+            ctx.beginPath();
+            ctx.arc(e.x + Math.cos(a) * e.radius * 0.7, e.y - e.radius * 0.5 + Math.sin(a * 1.7) * 5, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        if (e.elite) {
+          // Elite marker + name + always-on wide HP bar.
+          const bw = e.radius * 2.6;
+          const by = e.y - e.radius - 24;
+          ctx.font = 'bold 13px "Noto Serif TC", serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+          const label = '◆ ' + e.name;
+          ctx.strokeText(label, e.x, by - 4);
+          ctx.fillStyle = e.elite === 'flame' ? '#ffb37a' : '#e8eef6';
+          ctx.fillText(label, e.x, by - 4);
+          ctx.fillStyle = 'rgba(0,0,0,0.65)';
+          ctx.fillRect(e.x - bw / 2, by, bw, 6);
+          ctx.fillStyle = e.elite === 'flame' ? '#ff7a1a' : '#cfd8e3';
+          ctx.fillRect(e.x - bw / 2, by, bw * Math.max(0, e.hp / e.maxHp), 6);
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
+          ctx.strokeRect(e.x - bw / 2, by, bw, 6);
+        } else if (e.hp < e.maxHp) {
           const bw = e.radius * 1.8;
           ctx.fillStyle = 'rgba(0,0,0,0.6)';
           ctx.fillRect(e.x - bw / 2, e.y - e.radius - 10, bw, 3.5);
@@ -1038,6 +1226,31 @@
         ctx.strokeStyle = `rgba(255, 140, 120, ${0.5 * gt})`;
         ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.arc(0, 0, r * (1.05 + 0.7 * expand), 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // Trait visuals: 鐵軀 steel segment ring (flashes on hit),
+      // 炎噬 ember aura. Drawn under the body, never covering it.
+      if (p.traits && p.traits.includes('tiequ')) {
+        const armorFlash = p.armorFlashTimer > 0;
+        ctx.save();
+        ctx.strokeStyle = armorFlash ? '#ffffff' : '#cfd8e3';
+        ctx.shadowColor = '#cfd8e3';
+        ctx.shadowBlur = armorFlash ? 18 : 7;
+        ctx.lineWidth = armorFlash ? 4.5 : 3;
+        for (let k = 0; k < 6; k++) {
+          const a0 = engine.time * 0.9 + k * (Math.PI / 3);
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.42, a0, a0 + Math.PI / 3 - 0.16);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (p.traits && p.traits.includes('yanshi')) {
+        const fg = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 2.0);
+        fg.addColorStop(0, 'rgba(255,140,30,0.30)');
+        fg.addColorStop(1, 'rgba(255,90,10,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.arc(0, 0, r * 2.0, 0, Math.PI * 2); ctx.fill();
       }
 
       // Aura halo, tinted by level.
@@ -1636,6 +1849,18 @@
         ctx.fillText('按 Enter 重新開始', w / 2, h * 0.72 + 118);
         ctx.restore();
       }
+      if (engine.eliteNotice && engine.eliteNotice.timer > 0) {
+        const n = engine.eliteNotice;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.font = '900 ' + Math.min(30, Math.max(20, w * 0.05)) + 'px "Noto Serif TC", serif';
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+        ctx.globalAlpha = Math.min(1, n.timer / 0.5);
+        ctx.strokeText(n.text, w / 2, h * 0.16);
+        ctx.fillStyle = n.color;
+        ctx.fillText(n.text, w / 2, h * 0.16);
+        ctx.restore();
+      }
       if (engine.state === 'playing' && engine.time < 14) {
         const msg = engine.time < 7
           ? 'WASD / 方向鍵移動 · 彈幕自動攻擊'
@@ -1717,7 +1942,7 @@
       this.audio = new JB.AudioManager();
       this.grid = new SpatialGrid(120);
 
-      this.state = 'menu'; // menu | comic | playing | paused | levelup | defeat | victory
+      this.state = 'menu'; // menu | comic | playing | paused | levelup | trait | defeat | victory
       this.comic = null; // active manga transition {id, t, duration, next}
       this._openingPlayed = false; // opening comic: first start-screen entry only
       const defaultId = JB.CHARACTERS[0].id;
@@ -1774,6 +1999,11 @@
         }
         if (this.state === 'levelup') {
           if (k === '1' || k === '2' || k === '3') this.pickLevelUpCard(parseInt(k, 10) - 1);
+          return;
+        }
+        if (this.state === 'trait') {
+          if (k === '1' || k === '2' || k === '3') this.pickTraitSlot(parseInt(k, 10) - 1);
+          else if (e.key === 'Escape') this.discardTrait();
           return;
         }
         if (this.state === 'menu') {
@@ -1846,6 +2076,10 @@
       this.particles = [];
       this.floatingTexts = [];
       this.spawnTimer = 0.7;
+      this.eliteTimer = JB.CONFIG.ELITE_FIRST_AT;
+      this.eliteCount = 0;
+      this.eliteNotice = null; // {text, color, timer}
+      this.pendingTrait = null;
       this.pendingLevelUps = 0;
       this.currentChoices = [];
       this.testSpeed = 1;
@@ -1870,7 +2104,8 @@
         growth: 0, devourCount: 0,
         combo: 0, maxCombo: 0, comboTimer: 0, bloodBoilTimer: 0,
         bloodBoilGlowTimer: 0, pulseOffset: 0, pulseVel: 0,
-        devourFlashTimer: 0, flashTimer: 0,
+        devourFlashTimer: 0, flashTimer: 0, armorFlashTimer: 0,
+        traits: [],
         stats: { devourRadiusPct: 0, speedPct: 0, dmgPct: 0 },
       };
       this.charDef.initState(this.player);
@@ -1989,7 +2224,7 @@
         if (this.comic.t >= this.comic.duration) this._finishComic();
         this.renderer.render(this);
         if (this.state === 'playing' && this.ui.onHudUpdate) this.ui.onHudUpdate(this);
-      } else if (this.state === 'paused' || this.state === 'levelup' || this.state === 'defeat' || this.state === 'victory') {
+      } else if (this.state === 'paused' || this.state === 'levelup' || this.state === 'trait' || this.state === 'defeat' || this.state === 'victory') {
         if (this.transformBannerTimer > 0) this.transformBannerTimer = Math.max(0, this.transformBannerTimer - rawDt);
         // Let the victory ring/particles finish over the frozen scene.
         if (this.state === 'victory') this._updateParticles(rawDt);
@@ -2079,6 +2314,7 @@
     _updatePlayer(dt) {
       const p = this.player;
       if (p.flashTimer > 0) p.flashTimer = Math.max(0, p.flashTimer - dt);
+      if (p.armorFlashTimer > 0) p.armorFlashTimer = Math.max(0, p.armorFlashTimer - dt);
       if (p.devourFlashTimer > 0) p.devourFlashTimer = Math.max(0, p.devourFlashTimer - dt);
       if (p.bloodBoilTimer > 0) p.bloodBoilTimer = Math.max(0, p.bloodBoilTimer - dt);
       if (p.bloodBoilGlowTimer > 0) p.bloodBoilGlowTimer = Math.max(0, p.bloodBoilGlowTimer - dt);
@@ -2205,6 +2441,17 @@
       // Enemies keep spawning through the Lv9 pack battle; spawning
       // stops at Lv10 / when victory triggers (state leaves 'playing').
       if (this.player.level >= JB.LEVELS.length) return;
+      // Elites: own timer, max 1 alive, alternating types.
+      if (this.eliteNotice) {
+        this.eliteNotice.timer -= dt;
+        if (this.eliteNotice.timer <= 0) this.eliteNotice = null;
+      }
+      this.eliteTimer -= dt;
+      if (this.eliteTimer <= 0) {
+        this.eliteTimer = JB.CONFIG.ELITE_INTERVAL_MIN +
+          Math.random() * (JB.CONFIG.ELITE_INTERVAL_MAX - JB.CONFIG.ELITE_INTERVAL_MIN);
+        if (!this.enemies.some((e) => e.elite)) this._spawnElite();
+      }
       const wave = this._getCurrentWave();
       this.spawnTimer -= dt * this.debug.spawnMult;
       if (this.spawnTimer <= 0) {
@@ -2216,6 +2463,31 @@
           }
         }
       }
+    }
+
+    _spawnElite() {
+      const typeId = this.eliteCount % 2 === 0 ? 'flameElite' : 'ironElite';
+      this.eliteCount += 1;
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 430;
+      const e = this._spawnEnemyOutsideView(typeId, {
+        x: this.player.x + Math.cos(ang) * dist,
+        y: this.player.y + Math.sin(ang) * dist,
+      });
+      if (!e) return null;
+      const tpl = JB.ENEMIES[typeId];
+      this.eliteNotice = {
+        text: '⚠ ' + tpl.name + '出現！吞噬可得「' + JB.TRAITS[tpl.trait].name + '」',
+        color: tpl.accent, timer: 2.6,
+      };
+      this.spawnRing(e.x, e.y, 90, tpl.accent, 0.6);
+      this.spawnParticles(e.x, e.y, tpl.accent, 22, 190, 0.55);
+      this.audio.playShadowGrowl();
+      return e;
+    }
+
+    traitSlotCount() {
+      return this.player.level >= 7 ? 3 : 2;
     }
 
     _pickWeighted(pool) {
@@ -2254,6 +2526,8 @@
         hp: Math.round(tpl.hp * hpScale), maxHp: Math.round(tpl.hp * hpScale),
         dmg: tpl.dmg * dmgScale, xp: tpl.xp, speed: tpl.speed,
         color: tpl.color, accent: tpl.accent, ai: tpl.ai,
+        elite: tpl.elite || null, trait: tpl.trait || null,
+        burnTimer: 0, burnDps: 0, trailTimer: 0,
         flashTimer: 0, contactCd: 0,
       };
       this.enemies.push(e);
@@ -2264,6 +2538,20 @@
       const p = this.player;
       for (let i = this.enemies.length - 1; i >= 0; i--) {
         const e = this.enemies[i];
+        if (e.burnTimer > 0) {
+          e.burnTimer -= dt;
+          e.hp -= e.burnDps * dt;
+          if (this._trailParticlesThisFrame && Math.random() < 0.5) {
+            this.spawnParticles(e.x, e.y - e.radius * 0.4, '#ff8c1a', 1, 40, 0.3);
+          }
+        }
+        if (e.elite === 'flame' && this._trailParticlesThisFrame) {
+          e.trailTimer -= dt;
+          if (e.trailTimer <= 0) {
+            e.trailTimer = 0.05;
+            this.spawnParticles(e.x, e.y, Math.random() < 0.5 ? '#ff7a1a' : '#e85d04', 2, 30, 0.45);
+          }
+        }
         if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
         if (e.contactCd > 0) e.contactCd = Math.max(0, e.contactCd - dt);
         if (e.hp <= 0) { this._killEnemy(e, i); continue; }
@@ -2384,6 +2672,12 @@
       const p = this.player;
       let dmg = rawDmg;
       if (this.time < JB.CONFIG.EARLY_DMG_HALVE_TIME) dmg *= 0.5;
+      if (p.traits.includes('tiequ')) {
+        dmg *= 0.85; // 鐵軀: -15%
+        p.armorFlashTimer = 0.28;
+        this.spawnRing(p.x, p.y, 52 * p.scale, '#cfd8e3', 0.3);
+        this.spawnParticles(p.x, p.y, '#e8eef6', 6, 130, 0.28);
+      }
       p.hp -= Math.max(1, dmg);
       p.flashTimer = 0.12;
       this.audio.playHitThud();
@@ -2398,6 +2692,10 @@
       const isCrit = Math.random() < JB.CONFIG.CRIT_BASE_CHANCE;
       const dmg = rawDmg * (isCrit ? JB.CONFIG.CRIT_BASE_MULT : 1);
       enemy.hp -= dmg;
+      if (opts && opts.traitFire) {
+        enemy.burnTimer = 2;
+        enemy.burnDps = Math.max(enemy.burnDps || 0, dmg * 0.12);
+      }
       enemy.flashTimer = 0.09;
       this.spawnParticles(enemy.x, enemy.y, '#e8dcc8', 3, 90, 0.22);
       if (isCrit) {
@@ -2418,6 +2716,16 @@
       this.enemies.splice(idx, 1);
       this.spawnParticles(enemy.x, enemy.y, enemy.color, 10, 150, 0.42);
       this.spawnParticles(enemy.x, enemy.y, '#c92a2a', 8, 120, 0.4);
+      if (enemy.elite && enemy.trait) {
+        const td = JB.TRAITS[enemy.trait];
+        this.spawnRing(enemy.x, enemy.y, 110, td.color, 0.55);
+        this.spawnParticles(enemy.x, enemy.y, td.color, 26, 220, 0.6);
+        this.eliteNotice = {
+          text: enemy.name + '倒下！吞噬晶核得特性「' + td.name + '」',
+          color: td.color, timer: 2.6,
+        };
+        this.audio.playLevelUpConfirm();
+      }
       // Kill gives half the妖力; devouring the crystal gives the other half.
       this._gainXp(enemy.xp * 0.5);
       if (this.corpses.length >= JB.CONFIG.MAX_CORPSES) this.corpses.shift();
@@ -2430,6 +2738,7 @@
         life: JB.CONFIG.CORPSE_LIFETIME,
         age: 0,
         seed: Math.random() * Math.PI * 2,
+        trait: enemy.trait || null,
         flying: false, flyT: 0, flyDur: JB.CONFIG.DEVOUR_FLY_TIME,
         fromX: enemy.x, fromY: enemy.y, ctrlX: enemy.x, ctrlY: enemy.y,
         flyAngle: 0,
@@ -2456,7 +2765,9 @@
           c.flyAngle = Math.atan2(c.y - py, c.x - px);
           // Trail particles along the flight path (once per frame,
           // not per test-speed substep).
-          if (this._trailParticlesThisFrame) this.spawnParticles(c.x, c.y, '#ff5a4d', 2, 26, 0.3);
+          if (this._trailParticlesThisFrame) {
+            this.spawnParticles(c.x, c.y, c.trait ? JB.TRAITS[c.trait].color : '#ff5a4d', 2, 26, 0.3);
+          }
           if (t >= 1) {
             this._finishDevour(c);
             this.corpses.splice(i, 1);
@@ -2537,6 +2848,72 @@
       this.spawnParticles(p.x, p.y, '#ffd9c9', 4, 70, 0.24);
       this.audio.playDevour(p.combo);
       this._gainXp(c.xp);
+      // Trait activates only after the crystal is fully swallowed.
+      if (c.trait) this._gainTrait(c.trait);
+    }
+
+    _gainTrait(traitId) {
+      const p = this.player;
+      const td = JB.TRAITS[traitId];
+      if (!td) return;
+      if (p.traits.includes(traitId)) {
+        this.floatingTexts.push({
+          x: p.x, y: p.y - 66 * p.scale, text: '已擁有「' + td.name + '」，不疊加',
+          color: td.color, crit: true, size: 17, life: 1.1, maxLife: 1.1,
+        });
+        return;
+      }
+      if (p.traits.length < this.traitSlotCount()) {
+        p.traits.push(traitId);
+        this._announceTrait(td, '獲得特性「' + td.name + '」');
+        return;
+      }
+      // Slots full: pause and let the player replace (1/2/3) or discard.
+      this.pendingTrait = traitId;
+      this.state = 'trait';
+      this.keys = {};
+      this.mouse.down = false;
+      if (this.ui.onTraitChoice) this.ui.onTraitChoice(traitId, p.traits.slice(), this.traitSlotCount());
+      if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+    }
+
+    _announceTrait(td, text) {
+      const p = this.player;
+      this.floatingTexts.push({
+        x: p.x, y: p.y - 66 * p.scale, text,
+        color: td.color, crit: true, size: 21, life: 1.3, maxLife: 1.3,
+      });
+      this.spawnRing(p.x, p.y, 120 * p.scale, td.color, 0.55);
+      this.spawnParticles(p.x, p.y, td.color, 24, 210, 0.55);
+      p.pulseVel = Math.min(1.3, p.pulseVel + JB.CONFIG.DEVOUR_PULSE_IMPULSE);
+      this.audio.playLevelUpConfirm();
+    }
+
+    pickTraitSlot(index) {
+      if (this.state !== 'trait' || !this.pendingTrait) return;
+      const p = this.player;
+      if (index < 0 || index >= Math.min(this.traitSlotCount(), p.traits.length)) return;
+      const td = JB.TRAITS[this.pendingTrait];
+      p.traits[index] = this.pendingTrait;
+      this.pendingTrait = null;
+      this.state = 'playing';
+      this._lastTs = performance.now();
+      this._announceTrait(td, '替換為「' + td.name + '」');
+      if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+    }
+
+    discardTrait() {
+      if (this.state !== 'trait' || !this.pendingTrait) return;
+      const td = JB.TRAITS[this.pendingTrait];
+      this.pendingTrait = null;
+      this.state = 'playing';
+      this._lastTs = performance.now();
+      this.floatingTexts.push({
+        x: this.player.x, y: this.player.y - 66 * this.player.scale,
+        text: '放棄「' + td.name + '」', color: '#9a8f80', crit: true,
+        size: 16, life: 0.9, maxLife: 0.9,
+      });
+      if (this.ui.onStateChange) this.ui.onStateChange(this.state);
     }
 
     _gainXp(amount) {
@@ -2628,14 +3005,17 @@
         pr.life -= dt;
         pr.x += pr.vx * dt;
         pr.y += pr.vy * dt;
-        if (this._trailParticlesThisFrame) this.spawnParticles(pr.x, pr.y, pr.color, 1, 12, 0.18);
+        if (this._trailParticlesThisFrame) {
+          this.spawnParticles(pr.x, pr.y, pr.color, 1, 12, 0.18);
+          if (pr.traitFire) this.spawnParticles(pr.x, pr.y, '#ffb37a', 2, 34, 0.3);
+        }
         if (!pr.hitSet) pr.hitSet = new Set();
         const near = this.queryEnemiesInRadius(pr.x, pr.y, pr.radius + 20);
         for (const e of near) {
           if (pr.hitSet.has(e.id)) continue;
           if (Math.hypot(e.x - pr.x, e.y - pr.y) <= pr.radius + e.radius) {
             pr.hitSet.add(e.id);
-            this.damageEnemy(e, pr.dmg, { source: 'proj' });
+            this.damageEnemy(e, pr.dmg, { source: 'proj', traitFire: !!pr.traitFire });
             pr.pierce -= 1;
             if (pr.pierce <= 0) break;
           }
@@ -2779,6 +3159,11 @@
         packBattleTime: Math.round(this.packBattleTime * 10) / 10,
         victoryCountdown: Math.round(Math.max(0, 30 - this.packBattleTime) * 10) / 10,
         testSpeed: this.testSpeed,
+        traits: p.traits.slice(),
+        traitSlots: this.traitSlotCount(),
+        pendingTrait: this.pendingTrait,
+        elites: this.enemies.filter((e) => e.elite).map((e) => e.typeId),
+        eliteTimer: Math.round(this.eliteTimer * 10) / 10,
         comic: this.comic ? this.comic.id : null,
         comicPanel: this.comic ? Math.min(3, Math.floor(this.comic.t / (this.comic.duration / 3)) + 1) : 0,
         comicT: this.comic ? Math.round(this.comic.t * 10) / 10 : 0,
@@ -2810,6 +3195,7 @@
     start: document.getElementById('startScreen'),
     hud: document.getElementById('hud'),
     levelUp: document.getElementById('levelUpModal'),
+    trait: document.getElementById('traitModal'),
     pause: document.getElementById('pauseModal'),
     end: document.getElementById('endScreen')
   };
@@ -2820,6 +3206,7 @@
   function hideAll() {
     els.start.classList.add('hidden');
     els.levelUp.classList.add('hidden');
+    els.trait.classList.add('hidden');
     els.pause.classList.add('hidden');
     els.end.classList.add('hidden');
   }
@@ -2830,6 +3217,7 @@
       else if (state === 'comic') { els.hud.classList.add('hidden'); }
       else if (state === 'playing') { els.hud.classList.remove('hidden'); }
       else if (state === 'paused') { els.hud.classList.remove('hidden'); els.pause.classList.remove('hidden'); }
+      else if (state === 'trait') { els.hud.classList.remove('hidden'); els.trait.classList.remove('hidden'); }
       else if (state === 'victory') { els.hud.classList.add('hidden'); }
     },
     onTestSpeedChange: function (speed) {
@@ -2859,6 +3247,19 @@
       var pct = p.level >= JB.LEVELS.length ? 100 :
         Math.min(100, Math.max(0, ((p.xp - curBase) / (nextXp - curBase)) * 100));
       document.getElementById('xpFill').style.width = pct + '%';
+      var traitEl = document.getElementById('hudTraits');
+      var slotCount = eng.traitSlotCount();
+      var traitHtml = '';
+      for (var ti = 0; ti < slotCount; ti++) {
+        var tid = p.traits[ti];
+        if (tid) {
+          traitHtml += '<span class="trait-slot filled ' + JB.TRAITS[tid].slotClass + '">' +
+            JB.TRAITS[tid].name + '</span>';
+        } else {
+          traitHtml += '<span class="trait-slot">特性槽</span>';
+        }
+      }
+      if (traitEl.innerHTML !== traitHtml) traitEl.innerHTML = traitHtml;
       document.getElementById('hudTime').textContent = fmtTime(eng.time);
       document.getElementById('hudDevour').textContent = '吞噬：' + p.devourCount;
       var comboEl = document.getElementById('hudCombo');
@@ -2885,6 +3286,31 @@
           engine.pickLevelUpCard(idx);
           // Hand keyboard focus straight back to the game so WASD moves
           // immediately and Space/Enter cannot re-trigger the card.
+          if (ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+        });
+        row.appendChild(btn);
+      });
+    },
+    onTraitChoice: function (traitId, current, slotCount) {
+      hideAll();
+      els.hud.classList.remove('hidden');
+      els.trait.classList.remove('hidden');
+      var td = JB.TRAITS[traitId];
+      document.getElementById('traitTitle').textContent = '吞噬特性「' + td.name + '」';
+      document.getElementById('traitSub').textContent =
+        td.desc + ' · 特性槽已滿，按 1 / 2 / 3 替換，Esc 放棄';
+      var row = document.getElementById('traitCards');
+      row.innerHTML = '';
+      current.slice(0, slotCount).forEach(function (tid, idx) {
+        var cur = JB.TRAITS[tid];
+        var btn = document.createElement('button');
+        btn.className = 'upgrade-card';
+        btn.innerHTML = '<span class="key-badge">' + (idx + 1) + '</span>' +
+          '<span class="card-name">' + cur.name + ' → ' + td.name + '</span>' +
+          '<span class="card-desc">替換槽 ' + (idx + 1) + '：' + cur.desc +
+          '<br>換成：' + td.desc + '</span>';
+        btn.addEventListener('click', function (ev) {
+          engine.pickTraitSlot(idx);
           if (ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
         });
         row.appendChild(btn);
