@@ -93,7 +93,7 @@
 
 <div id="hud" class="hidden">
   <div class="hud-tl">
-    <div id="hudLevel" class="level-badge">幼狼</div>
+    <div id="hudLevel" class="level-badge">白狼幼崽</div>
     <div class="bar-wrap"><div id="hpFill" class="bar-fill-hp" style="width:100%"></div><div id="hpText" class="bar-text">100 / 100</div></div>
     <div class="bar-wrap xp"><div id="xpFill" class="bar-fill-xp" style="width:0%"></div></div>
     <div id="hudTraits" class="hud-traits"></div>
@@ -187,13 +187,13 @@
   // scale: permanent body size, +~9% every level (cap MAX_PLAYER_SCALE).
   JB.LEVELS = [
     { level: 1, xp: 0,   formIndex: 0, scale: 1.000, hp: 100, dmg: 13, projectiles: 1 },
-    { level: 2, xp: 38,  formIndex: 1, scale: 1.092, hp: 125, dmg: 16, projectiles: 2, transform: true, banner: '小進化 · 野狼' },
-    { level: 3, xp: 95,  formIndex: 1, scale: 1.191, hp: 150, dmg: 20, projectiles: 2 },
-    { level: 4, xp: 175,  formIndex: 2, scale: 1.299, hp: 195, dmg: 26, projectiles: 3, transform: true, banner: '一變：血狼' },
-    { level: 5, xp: 280, formIndex: 2, scale: 1.415, hp: 235, dmg: 27, projectiles: 3 },
-    { level: 6, xp: 420, formIndex: 3, scale: 1.541, hp: 290, dmg: 34, projectiles: 4, transform: true, banner: '二變：雙首妖狼' },
-    { level: 7, xp: 590, formIndex: 3, scale: 1.677, hp: 345, dmg: 42, projectiles: 4 },
-    { level: 8, xp: 790, formIndex: 4, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '三變：三首妖狼' },
+    { level: 2, xp: 38,  formIndex: 1, scale: 1.092, hp: 125, dmg: 16, projectiles: 2, transform: true, banner: '進化 · 成熟野狼' },
+    { level: 3, xp: 95,  formIndex: 2, scale: 1.191, hp: 150, dmg: 20, projectiles: 2, transform: true, banner: '進化 · 凶獸銀狼' },
+    { level: 4, xp: 175,  formIndex: 3, scale: 1.299, hp: 195, dmg: 26, projectiles: 3, transform: true, banner: '進化 · 靈獸戰狼' },
+    { level: 5, xp: 280, formIndex: 4, scale: 1.415, hp: 235, dmg: 27, projectiles: 3, transform: true, banner: '進化 · 噬月血狼' },
+    { level: 6, xp: 420, formIndex: 5, scale: 1.541, hp: 290, dmg: 34, projectiles: 4, transform: true, banner: '進化 · 雙首妖狼' },
+    { level: 7, xp: 590, formIndex: 5, scale: 1.677, hp: 345, dmg: 42, projectiles: 4 },
+    { level: 8, xp: 790, formIndex: 6, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 三首妖狼' },
     // Lv9 XP: cumulative thresholds 0/38/95/175/280/420/590/790 have
     // per-level deltas 38/57/80/105/140/170/200; the last two delta
     // increments are +30/+30, so the next delta is 230 -> 790+230=1020.
@@ -202,9 +202,24 @@
     // still opens. Lv10 XP continues the delta tail 200->230->260, so
     // 1020+260=1280; it also needs 30s of pack battle (dual gate in
     // _gainXp/_update), then the human-form victory. Stats unchanged.
-    { level: 9, xp: 1020, formIndex: 5, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '四變：群狼妖' },
-    { level: 10, xp: 1280, formIndex: 6, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '五變：化形為人' },
+    { level: 9, xp: 1020, formIndex: 7, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 群狼妖' },
+    { level: 10, xp: 1280, formIndex: 8, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 化形為人' },
   ];
+
+  // Nine forms (P2 visual): Lv1-5 + Lv6-7 + Lv8 + Lv9 + Lv10.
+  // Growth nodes: 3 visual nodes per level at 1/4, 2/4, 3/4 of the XP
+  // span to the next level. Pure function of (level, xp); never feeds
+  // damage / hp / speed / cooldown / XP curve.
+  JB.growthNode = function (level, xp) {
+    if (level < 1 || level >= JB.LEVELS.length) return 0;
+    const cur = JB.LEVELS[level - 1].xp, next = JB.LEVELS[level].xp;
+    const f = (xp - cur) / (next - cur);
+    return f >= 0.75 ? 3 : (f >= 0.5 ? 2 : (f >= 0.25 ? 1 : 0));
+  };
+  JB.growthNodeXp = function (level, node) {
+    const cur = JB.LEVELS[level - 1].xp, next = JB.LEVELS[level].xp;
+    return cur + (next - cur) * node / 4;
+  };
 
   // Two base enemy types (villager / hound) plus three behaviour types
   // (P1): ranged keeps distance, fast dashes with a wind-up, heavy
@@ -284,7 +299,7 @@
     {
       id: 'wolf',
       name: '狼',
-      forms: ['幼狼', '野狼', '血狼', '雙首妖狼', '三首妖狼', '群狼妖', '化形為人'],
+      forms: ['白狼幼崽', '成熟野狼', '凶獸銀狼', '靈獸戰狼', '噬月血狼', '雙首妖狼', '三首妖狼', '群狼妖', '化形為人'],
       statMultipliers: { hp: 1.0, speed: 1.0, dmg: 1.0 },
 
       initState(player) {
@@ -390,7 +405,7 @@
               radius: 9, dmg, pierce: 1, life: 0.95,
               // 炎噬 trait: main-body attacks burn; shadow wolves unchanged.
               color: (player.traits && player.traits.includes('yanshi'))
-                ? '#ff7a1a' : (player.formIndex >= 2 ? '#ff4757' : '#f0b865'),
+                ? '#ff7a1a' : (player.level >= 4 ? '#ff4757' : '#f0b865'),
               traitFire: !!(player.traits && player.traits.includes('yanshi')),
               kind: 'clawWave',
               headIndex: head,
@@ -1393,12 +1408,15 @@
 
       // One distinct look per level, so every level-up visibly changes the
       // wolf (body / mane / accent / aura), not only transform levels.
+      // P2 nine forms: Lv1 white cub / Lv2 brown wild wolf / Lv3 silver
+      // beast / Lv4 jade spirit war-wolf / Lv5 crimson moon-devourer.
+      // Lv6-10 looks below are the accepted ones, unchanged.
       const looks = [
-        { body: '#454052', mane: '#8a7f9e', accent: '#cbb7e8', aura: '150,130,190' },
-        { body: '#4d3a33', mane: '#b07a52', accent: '#e8b07d', aura: '200,140,80' },
-        { body: '#573038', mane: '#c65a4a', accent: '#ff9a7a', aura: '220,110,80' },
-        { body: '#6e222a', mane: '#e0483e', accent: '#ff7a5c', aura: '230,60,50' },
-        { body: '#7d1a28', mane: '#ff5a4d', accent: '#ffb199', aura: '255,70,60' },
+        { body: '#e6e0d2', mane: '#b9b0a0', accent: '#8fd0ff', aura: '190,220,255' },
+        { body: '#54402e', mane: '#8a6a48', accent: '#e8b07d', aura: '200,140,80' },
+        { body: '#5f718c', mane: '#c7d6ea', accent: '#aee9ff', aura: '150,200,245' },
+        { body: '#1e4a3e', mane: '#2fae8f', accent: '#ffd76a', aura: '80,220,180' },
+        { body: '#460e18', mane: '#c92a3a', accent: '#ff6a55', aura: '255,60,60' },
         { body: '#3f4f6e', mane: '#a9c6e8', accent: '#d9e6ff', aura: '140,180,230' },
         { body: '#38365c', mane: '#8f9fe8', accent: '#c9d4ff', aura: '130,150,240' },
         { body: '#671a26', mane: '#d4a948', accent: '#f5d061', aura: '230,180,80' },
@@ -1518,6 +1536,82 @@
         ctx.restore();
       }
 
+      // Growth-node overlays (P2, visual only). Node 2: orbiting rune
+      // dots. Node 3: swirling wind arcs + dashed aura ring. Node 1
+      // shows on the head (longer fangs + eye glow, in drawHead).
+      const gNode = JB.growthNode(level, p.xp);
+      if (level <= 8 && gNode >= 1) {
+        // Node 1: four accent ticks flare around the body.
+        ctx.save();
+        ctx.strokeStyle = accentCol;
+        ctx.shadowColor = accentCol;
+        ctx.shadowBlur = 7;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 4; k++) {
+          const a = engine.time * 0.9 + k * (Math.PI / 2) + 0.4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 1.34, Math.sin(a) * r * 1.34);
+          ctx.lineTo(Math.cos(a) * r * 1.58, Math.sin(a) * r * 1.58);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (level <= 8 && gNode >= 2) {
+        ctx.save();
+        ctx.fillStyle = accentCol;
+        ctx.shadowColor = accentCol;
+        ctx.shadowBlur = 8;
+        for (let k = 0; k < 3; k++) {
+          const a = engine.time * 2.2 + k * (Math.PI * 2 / 3);
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * r * 1.62, Math.sin(a) * r * 1.62, Math.max(2.4, r * 0.11), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (level <= 8 && gNode >= 3) {
+        ctx.save();
+        ctx.strokeStyle = accentCol;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 3; k++) {
+          const a0 = -engine.time * 3.1 + k * (Math.PI * 2 / 3);
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.95, a0, a0 + 1.15);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.35;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 2.14, engine.time * 1.7, engine.time * 1.7 + Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (level === 9) {
+        // Pack growth: 6 segment pips = shadow wolves out; outer arc =
+        // 30s pack-battle progress toward 化形 (visual mirror of HUD).
+        ctx.save();
+        const wolves = Math.min(6, engine.shadowWolves.length);
+        for (let k = 0; k < 6; k++) {
+          const a0 = -Math.PI / 2 + k * (Math.PI / 3) + 0.07;
+          ctx.strokeStyle = k < wolves ? '#e8b8ff' : 'rgba(200,160,230,0.25)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 2.5, a0, a0 + Math.PI / 3 - 0.14);
+          ctx.stroke();
+        }
+        const frac = Math.min(1, engine.packBattleTime / 30);
+        ctx.strokeStyle = '#ffe9a8';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 2.72, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.rotate(p.angle);
       const speed = Math.hypot(p.vx, p.vy);
       const trot = Math.sin(engine.time * (6 + speed / 26)) * Math.min(1, speed / 170);
@@ -1561,7 +1655,7 @@
       }
 
       // Neck mane ruff: more spikes and longer with every level.
-      const spikes = 4 + level;
+      const spikes = level <= 5 ? [5, 7, 10, 9, 12][level - 1] : 4 + level;
       const maneOuter = r * (0.78 + level * 0.045);
       ctx.fillStyle = maneCol;
       ctx.strokeStyle = accentCol;
@@ -1605,12 +1699,44 @@
       }
       ctx.globalAlpha = 1;
 
+      // Back ridge spikes from Lv3 凶獸銀狼 (taller at Lv5), node 2+
+      // gilds the tips. Silhouette cue, no gameplay effect.
+      if (level >= 3 && level <= 5) {
+        const ridgeH = r * (level === 5 ? 0.42 : 0.32);
+        ctx.fillStyle = maneCol;
+        ctx.strokeStyle = accentCol;
+        ctx.lineWidth = 1.3;
+        for (const bx of [-0.62, -0.34, -0.06, 0.22]) {
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(r * bx, sgn * r * 0.34);
+            ctx.lineTo(r * (bx - 0.16), sgn * (r * 0.34 + ridgeH));
+            ctx.lineTo(r * (bx + 0.14), sgn * r * 0.4);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+        }
+      }
+      // Lv5 噬月血狼: blood crescent hovering over the back.
+      if (level === 5) {
+        ctx.save();
+        ctx.translate(-r * 0.15, 0);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillStyle = '#ff4757';
+        ctx.shadowColor = '#ff2a3a';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+        ctx.arc(r * 0.17, -r * 0.11, r * 0.29, 0, Math.PI * 2);
+        ctx.fill('evenodd');
+        ctx.restore();
+      }
+
       // One wolf head (horns, ears, skull, muzzle, fangs, eyes),
       // drawn once before Lv6, twice at Lv6-7, three times from Lv8.
       const drawHead = () => {
         // Horns from Lv6, larger and gilded from Lv8 (still a wolf silhouette).
         if (level >= 6) {
-          const hornS = level >= 8 ? 1.3 : 1.0;
+          const hornS = level >= 8 ? 1.3 : 0.82 + gNode * 0.14 + (level === 7 ? 0.18 : 0);
           ctx.strokeStyle = accentCol;
           ctx.lineWidth = Math.max(2.4, r * 0.15);
           ctx.lineCap = 'round';
@@ -1623,7 +1749,7 @@
         }
 
         // Pointed wolf ears, taller every level, with inner-ear accent.
-        const earTip = r * (0.84 + level * 0.028);
+        const earTip = r * (level === 1 ? 1.02 : level === 3 ? 1.06 : level === 5 ? 0.92 : 0.84 + level * 0.028);
         for (const sgn of [-1, 1]) {
           ctx.fillStyle = bodyCol;
           ctx.strokeStyle = maneCol;
@@ -1663,8 +1789,10 @@
         ctx.ellipse(r * 1.56, 0, r * 0.11, r * 0.09, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Fangs, more prominent from Lv4.
-        const fang = r * (level >= 4 ? 0.2 : 0.13);
+        // Fangs: tiny cub fangs at Lv1, growing per form; growth node 1
+        // lengthens them (first visible node cue).
+        const fangBase = [0.08, 0.13, 0.17, 0.19, 0.24][Math.min(level, 5) - 1];
+        const fang = r * (level >= 6 ? 0.2 : fangBase) * (gNode >= 1 && level <= 8 ? 1.45 : 1);
         ctx.fillStyle = '#fff4e0';
         for (const sgn of [-1, 1]) {
           ctx.beginPath();
@@ -1674,7 +1802,20 @@
           ctx.closePath(); ctx.fill();
         }
 
-        // Forehead marking from Lv5.
+        // Forehead gem: gold diamond at Lv4 靈獸戰狼, accent from Lv5.
+        if (level === 4) {
+          ctx.save();
+          ctx.fillStyle = '#ffd76a';
+          ctx.shadowColor = '#ffd76a';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.72, 0);
+          ctx.lineTo(r * 0.58, -r * 0.15);
+          ctx.lineTo(r * 0.44, 0);
+          ctx.lineTo(r * 0.58, r * 0.15);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
         if (level >= 5) {
           ctx.fillStyle = accentCol;
           ctx.beginPath();
@@ -1687,9 +1828,10 @@
 
         // Glowing eyes.
         ctx.save();
-        ctx.shadowColor = level >= 4 ? '#ff3333' : '#f5b841';
-        ctx.shadowBlur = 9;
-        ctx.fillStyle = level >= 4 ? '#ff4444' : '#f5b841';
+        const eyeCol = ['#7fd4ff', '#f5b841', '#6ee7ff', '#ffe27a', '#ff4444'][Math.min(level, 5) - 1];
+        ctx.shadowColor = level >= 6 ? '#ff3333' : eyeCol;
+        ctx.shadowBlur = gNode >= 1 && level <= 8 ? 16 : 9;
+        ctx.fillStyle = level >= 6 ? '#ff4444' : eyeCol;
         ctx.beginPath();
         ctx.arc(r * 0.84, -r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
         ctx.arc(r * 0.84, r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
@@ -1870,9 +2012,9 @@
     // the engine state machine owns timing/skipping, this only draws.
     _comicData(id) {
       const data = {
-        opening: { title: '九變 · 開局', captions: ['暴雨血月，幼狼出世。', '族長宣告：此子可化形為人。', '第一次吞噬，妖力入體。'] },
-        lv9: { title: '四變：群狼妖', captions: ['妖力爆發，三首撕裂分裂。', '六隻影狼，血霧中現身。', '狼群仰天咆哮，森林崩裂。'] },
-        lv10: { title: '五變：化形為人', captions: ['雷劫之下，狼群浴血。', '群狼合一，凝聚人形。', '化形為人，五變功成。'] },
+        opening: { title: '九變 · 開局', captions: ['暴雨血月，白狼幼崽出世。', '族長宣告：此子可化形為人。', '第一次吞噬，妖力入體。'] },
+        lv9: { title: '群狼妖', captions: ['妖力爆發，三首撕裂分裂。', '六隻影狼，血霧中現身。', '狼群仰天咆哮，森林崩裂。'] },
+        lv10: { title: '化形為人', captions: ['雷劫之下，狼群浴血。', '群狼合一，凝聚人形。', '化形為人，九變功成。'] },
       };
       return data[id] || data.opening;
     }
@@ -2315,7 +2457,7 @@
         combo: 0, maxCombo: 0, comboTimer: 0, bloodBoilTimer: 0,
         bloodBoilGlowTimer: 0, pulseOffset: 0, pulseVel: 0,
         devourFlashTimer: 0, flashTimer: 0, armorFlashTimer: 0,
-        traits: [],
+        traits: [], growthNode: 0,
         stats: { devourRadiusPct: 0, speedPct: 0, dmgPct: 0 },
       };
       this.charDef.initState(this.player);
@@ -3208,12 +3350,25 @@
     _gainXp(amount) {
       const p = this.player;
       if (p.level >= JB.LEVELS.length) return;
+      const prevLevel = p.level, prevNode = p.growthNode || 0;
       p.xp += amount; // keeps accumulating at Lv9 past the Lv10 threshold
       while (p.level < JB.LEVELS.length && p.xp >= JB.LEVELS[p.level].xp) {
         // Lv10 also needs 30s of pack battle; hold the level-up until
         // both conditions are met (_update fires it when the timer ends).
         if (p.level === 9 && this.packBattleTime < 30) break;
         this._levelUp();
+      }
+      // Visual growth node (P2): recompute from progress; a fresh node
+      // inside the same level gets a small float + pulse, never a modal.
+      p.growthNode = JB.growthNode(p.level, p.xp);
+      if (p.level === prevLevel && p.growthNode > prevNode && p.level <= 8) {
+        this.floatingTexts.push({
+          x: p.x, y: p.y - 58 * p.scale,
+          text: '妖力凝聚 · 節點 ' + p.growthNode + '/3',
+          color: '#ffe9a8', crit: false, size: 15, life: 0.9, maxLife: 0.9,
+        });
+        this.spawnRing(p.x, p.y, 86 * p.scale, '#ffe9a8', 0.4);
+        p.pulseVel = Math.min(1.3, p.pulseVel + JB.CONFIG.DEVOUR_PULSE_IMPULSE * 0.7);
       }
     }
 
@@ -3234,7 +3389,7 @@
       // Lv10 holds a longer freeze for the light effect + silhouette.
       this.transformFreezeTimer = p.level >= JB.LEVELS.length ? 1.2 : 0.25;
       if (p.level === 9 && !this.packActive) {
-        // 四變：群狼妖 — three-headed body stays, first split of 3 shadow
+        // 群狼妖 — three-headed body stays, first split of 3 shadow
         // wolves appears at once, then +1 every ~5s up to 6.
         this.packActive = true;
         this.packBattleTime = 0;
@@ -3459,6 +3614,7 @@
         bloodBoilGlow: p.bloodBoilGlowTimer > 0,
         heads: p.level >= 8 ? 3 : (p.level >= 6 ? 2 : 1),
         xp: Math.floor(p.xp),
+        growthNode: JB.growthNode(p.level, p.xp),
         shadowWolves: this.shadowWolves.length,
         shadowFireLog: this.shadowFireLog.slice(),
         packBattleTime: Math.round(this.packBattleTime * 10) / 10,
@@ -3533,8 +3689,13 @@
     },
     onHudUpdate: function (eng) {
       var p = eng.player;
+      var nodePips = '';
+      if (p.level <= 8) {
+        var gn = JB.growthNode(p.level, p.xp);
+        nodePips = ' · 節點 ' + '●'.repeat(gn) + '○'.repeat(3 - gn);
+      }
       document.getElementById('hudLevel').textContent =
-        eng.charDef.forms[p.formIndex] + ' · ' + p.level + ' 級';
+        eng.charDef.forms[p.formIndex] + ' · ' + p.level + ' 級' + nodePips;
       var packEl = document.getElementById('hudPack');
       if (p.level === 9) {
         var remain = Math.max(0, 30 - eng.packBattleTime);
