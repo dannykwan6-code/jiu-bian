@@ -43,6 +43,8 @@
   .bar-text{position:absolute;inset:0;font-size:10px;line-height:12px;text-align:center;color:#fff;text-shadow:0 1px 2px #000;}
   .hud-stat{font-size:15px;font-weight:bold;text-shadow:0 2px 4px #000;margin-bottom:4px;}
   .hud-combo{font-size:20px;color:var(--blood-bright);font-weight:900;text-shadow:0 0 10px rgba(255,71,87,.7);}
+  .hud-test-speed{position:absolute;left:16px;font-size:11px;letter-spacing:1px;color:var(--muted);
+    text-shadow:0 1px 3px #000;bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));}
   .modal-overlay{position:fixed;inset:0;background:rgba(6,5,9,.78);display:flex;flex-direction:column;
     align-items:center;justify-content:center;z-index:30;padding:18px;}
   .modal-title{font-size:27px;color:var(--gold-bright);letter-spacing:4px;margin-bottom:6px;text-align:center;}
@@ -89,6 +91,7 @@
     <div id="hudDevour" class="hud-stat" style="color:#d4a948;">吞噬：0</div>
     <div id="hudCombo" class="hud-combo hidden">連食 x3</div>
   </div>
+  <div id="testSpeed" class="hud-test-speed hidden">TEST SPEED 1x</div>
 </div>
 
 <div id="levelUpModal" class="modal-overlay hidden">
@@ -1423,6 +1426,7 @@
       this._nextId = 1;
 
       const params = new URLSearchParams(global.location.search);
+      this.testSpeed = 1; // dev-only simulation speed (F1-F4); reset every run
       this.autoPilot = params.get('auto') === '1'; // scripted-play test hook
       this.autoPickTimer = 0;
       this.debug = { godmode: false, spawnMult: 1 };
@@ -1434,6 +1438,16 @@
     _bindInput() {
       global.addEventListener('keydown', (e) => {
         const k = e.key.toLowerCase();
+        // Dev test speed: F1=1x F2=2x F3=3x F4=4x. Handled before every
+        // state branch so it never collides with 1/2/3 level-up picks and
+        // works in menu/playing/paused/levelup/defeat/victory alike.
+        const testSpeeds = { f1: 1, f2: 2, f3: 3, f4: 4 };
+        if (testSpeeds[k]) {
+          e.preventDefault();
+          this.testSpeed = testSpeeds[k];
+          if (this.ui.onTestSpeedChange) this.ui.onTestSpeedChange(this.testSpeed);
+          return;
+        }
         if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
         this.keys[k] = true;
         this.audio.unlock();
@@ -1501,6 +1515,8 @@
       this.spawnTimer = 0.7;
       this.pendingLevelUps = 0;
       this.currentChoices = [];
+      this.testSpeed = 1;
+      if (this.ui.onTestSpeedChange) this.ui.onTestSpeedChange(this.testSpeed);
       this.victoryCountdown = 0; // >0: Lv9 half-human seconds left
 
       this.player = {
@@ -1565,7 +1581,15 @@
         }
       }
       if (this.state === 'playing') {
-        this._update(rawDt);
+        // Test speed runs N normal-dt simulation substeps per frame
+        // (N = testSpeed) instead of one dt x N step, so projectiles and
+        // enemies cannot tunnel at 4x. Substeps stop as soon as the state
+        // leaves 'playing' (level-up / defeat / victory). Rendering and
+        // HUD still happen once per rAF; audio playback is not sped up.
+        for (let step = 0; step < this.testSpeed; step++) {
+          if (this.state !== 'playing') break;
+          this._update(rawDt);
+        }
         this.renderer.render(this);
         if (this.ui.onHudUpdate) this.ui.onHudUpdate(this);
       } else if (this.state === 'paused' || this.state === 'levelup' || this.state === 'defeat' || this.state === 'victory') {
@@ -2227,6 +2251,7 @@
         bloodBoilGlow: p.bloodBoilGlowTimer > 0,
         heads: p.level >= 8 ? 3 : (p.level >= 6 ? 2 : 1),
         victoryCountdown: Math.round(this.victoryCountdown * 10) / 10,
+        testSpeed: this.testSpeed,
         headTimers: p.charState.headTimers.map((t) => Math.round(t * 100) / 100),
         headFireLog: p.charState.headFireLog.slice(),
         evolveLog: this.evolveLog.slice(),
@@ -2274,6 +2299,12 @@
       else if (state === 'playing') { els.hud.classList.remove('hidden'); }
       else if (state === 'paused') { els.hud.classList.remove('hidden'); els.pause.classList.remove('hidden'); }
       else if (state === 'victory') { els.hud.classList.add('hidden'); }
+    },
+    onTestSpeedChange: function (speed) {
+      var el = document.getElementById('testSpeed');
+      el.textContent = 'TEST SPEED ' + speed + 'x';
+      // 1x is the formal presentation speed: label hidden. Only 2x/3x/4x show.
+      el.classList.toggle('hidden', speed === 1);
     },
     onHudUpdate: function (eng) {
       var p = eng.player;
