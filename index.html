@@ -1,0 +1,2103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>九變 Day 1–2 核心戰鬥</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#0b0a0f; --panel:rgba(18,15,22,.94); --border:rgba(212,169,72,.42);
+    --gold:#d4a948; --gold-bright:#f5d061; --blood:#c92a2a; --blood-bright:#ff4757;
+    --jade:#38b87c; --text:#efe6d5; --muted:#9a8f80;
+  }
+  *{box-sizing:border-box; -webkit-user-select:none; user-select:none;}
+  html,body{margin:0;padding:0;width:100%;height:100%;background:var(--bg);color:var(--text);
+    font-family:"Noto Serif TC","Microsoft JhengHei",serif;overflow:hidden;}
+  body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  #gameCanvas{display:block;width:100%;height:100%;background:var(--bg);touch-action:none;}
+  .hidden{display:none !important;}
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at center,rgba(45,12,16,.62),rgba(8,7,11,.94));z-index:20;padding:20px;text-align:center;}
+  .title{font-size:40px;font-weight:900;letter-spacing:10px;color:var(--gold-bright);margin:0 0 6px 10px;
+    text-shadow:0 0 24px rgba(201,42,42,.75),0 4px 12px #000;}
+  .sub{font-size:15px;color:#cbbba3;letter-spacing:2px;margin-bottom:26px;line-height:1.7;}
+  .btn{min-height:48px;padding:13px 30px;font-size:17px;font-weight:bold;letter-spacing:2px;color:var(--text);
+    background:linear-gradient(180deg,#7a191f,#470e12);border:1px solid var(--blood-bright);border-radius:4px;
+    cursor:pointer;font-family:inherit;}
+  .btn:hover{border-color:var(--gold-bright);box-shadow:0 0 22px rgba(255,71,87,.45);}
+  .btn-ghost{background:linear-gradient(180deg,#27181d,#161015);border-color:var(--border);}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10;}
+  .hud-tl{position:absolute;top:14px;left:16px;width:min(280px,52vw);}
+  .hud-tr{position:absolute;top:14px;right:16px;text-align:right;}
+  .level-badge{font-size:16px;font-weight:bold;color:var(--gold-bright);margin-bottom:6px;text-shadow:0 2px 4px #000;}
+  .bar-wrap{width:100%;height:14px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.18);
+    border-radius:3px;overflow:hidden;margin-bottom:6px;position:relative;}
+  .bar-wrap.xp{height:9px;}
+  .bar-fill-hp{height:100%;background:linear-gradient(90deg,#8f1d1d,#e03131);transition:width .08s;}
+  .bar-fill-xp{height:100%;background:linear-gradient(90deg,#1f7a53,#38b87c);transition:width .08s;}
+  .bar-text{position:absolute;inset:0;font-size:10px;line-height:12px;text-align:center;color:#fff;text-shadow:0 1px 2px #000;}
+  .hud-stat{font-size:15px;font-weight:bold;text-shadow:0 2px 4px #000;margin-bottom:4px;}
+  .hud-combo{font-size:20px;color:var(--blood-bright);font-weight:900;text-shadow:0 0 10px rgba(255,71,87,.7);}
+  .modal-overlay{position:fixed;inset:0;background:rgba(6,5,9,.78);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;z-index:30;padding:18px;}
+  .modal-title{font-size:27px;color:var(--gold-bright);letter-spacing:4px;margin-bottom:6px;text-align:center;}
+  .modal-sub{font-size:14px;color:var(--muted);margin-bottom:20px;}
+  .cards-row{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;}
+  .upgrade-card{width:210px;min-height:170px;padding:18px 16px;text-align:left;color:var(--text);
+    background:linear-gradient(180deg,#1b1520,#110d14);border:1px solid var(--border);border-radius:6px;
+    cursor:pointer;display:flex;flex-direction:column;position:relative;font-family:inherit;}
+  .upgrade-card:hover{border-color:var(--gold-bright);box-shadow:0 0 24px rgba(212,169,72,.32);}
+  .key-badge{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:4px;
+    background:rgba(212,169,72,.22);border:1px solid var(--gold);color:var(--gold-bright);
+    display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:bold;}
+  .card-name{font-size:21px;font-weight:bold;margin-bottom:10px;}
+  .card-desc{font-size:15px;color:#d8ccb8;line-height:1.6;}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:24px 30px;
+    min-width:min(340px,90vw);text-align:center;}
+  .stats{font-size:16px;line-height:2;margin-bottom:20px;}
+  .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;}
+  @media (max-width:640px){
+    .title{font-size:32px;}
+    .cards-row{flex-direction:column;align-items:stretch;width:min(340px,92vw);}
+    .upgrade-card{width:100%;min-height:0;padding:16px;}
+    .hud-tl{width:46vw;}
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas" aria-label="九變核心戰鬥場景"></canvas>
+
+<div id="startScreen" class="screen">
+  <h1 class="title">九變</h1>
+  <div class="sub">走位追獵 · 吞噬血肉晶核 · 食到變身<br/>WASD / 方向鍵移動（或按住拖動）· 1/2/3 揀升級</div>
+  <button id="btnStart" class="btn">開始狩獵</button>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="hud-tl">
+    <div id="hudLevel" class="level-badge">幼狼</div>
+    <div class="bar-wrap"><div id="hpFill" class="bar-fill-hp" style="width:100%"></div><div id="hpText" class="bar-text">100 / 100</div></div>
+    <div class="bar-wrap xp"><div id="xpFill" class="bar-fill-xp" style="width:0%"></div></div>
+  </div>
+  <div class="hud-tr">
+    <div id="hudTime" class="hud-stat">00:00</div>
+    <div id="hudDevour" class="hud-stat" style="color:#d4a948;">吞噬：0</div>
+    <div id="hudCombo" class="hud-combo hidden">連食 x3</div>
+  </div>
+</div>
+
+<div id="levelUpModal" class="modal-overlay hidden">
+  <div class="modal-title">妖力滿溢 · 擇一演化</div>
+  <div class="modal-sub">按 1 / 2 / 3 或點擊</div>
+  <div id="cardsRow" class="cards-row"></div>
+</div>
+
+<div id="pauseModal" class="modal-overlay hidden">
+  <div class="panel">
+    <div class="modal-title">暫停</div>
+    <div class="row" style="margin-top:18px;">
+      <button id="btnResume" class="btn">繼續 (Esc)</button>
+      <button id="btnRestart" class="btn btn-ghost">重開 (R)</button>
+    </div>
+  </div>
+</div>
+
+<div id="endScreen" class="screen hidden">
+  <h1 class="title" style="font-size:34px;">倒下</h1>
+  <div id="endStats" class="stats"></div>
+  <button id="btnRetry" class="btn">再嚟一局 (Enter)</button>
+</div>
+
+<script>
+(function (global) {
+  'use strict';
+  const JB = (global.JiuBian = global.JiuBian || {});
+
+  JB.CONFIG = {
+    ARENA_RADIUS: 1000,
+    BASE_SPEED: 286,
+    ACCEL_TIME: 0.08,
+    TURN_SPEED: Math.PI * 4,
+    CAMERA_LAG: 0.12,
+    CORPSE_LIFETIME: 12,
+    CORPSE_BLINK_TIME: 3,
+    DEVOUR_RADIUS: 135,
+    DEVOUR_FLY_TIME: 0.38,
+    DEVOUR_HEAL_PCT: 0.008,
+    COMBO_WINDOW: 2.5,
+    COMBO_THRESHOLD: 3,
+    BLOOD_BOIL_DURATION: 3.0,
+    BLOOD_BOIL_SPEED: 0.12,
+    BLOOD_BOIL_DMG: 0.15,
+    // Visual growth only: devour pulse peaks ~4.3% (spring impulse below),
+    // level scale grows ~9% per level, total body scale is capped.
+    DEVOUR_PULSE_SPRING: 190,
+    DEVOUR_PULSE_DAMPING: 15,
+    DEVOUR_PULSE_IMPULSE: 1.15,
+    DEVOUR_PULSE_MAX: 0.055,
+    DEVOUR_GROWTH_PER: 0.004,
+    DEVOUR_GROWTH_CAP: 0.12,
+    MAX_PLAYER_SCALE: 1.95,
+    BLOOD_BOIL_COMBO: 10,
+    BLOOD_BOIL_GLOW_DURATION: 0.9,
+    CRIT_BASE_CHANCE: 0.10,
+    CRIT_BASE_MULT: 2.0,
+    SPEED_BONUS_CAP: 0.60,
+    MAX_ENEMIES: 60,
+    MAX_PARTICLES: 600,
+    MAX_CORPSES: 80,
+    LEVELUP_HEAL_PCT: 0.25,
+    EARLY_DMG_HALVE_TIME: 20,
+    ENEMY_HP_SCALE_PER_MIN: 0.12,
+    ENEMY_DMG_SCALE_PER_MIN: 0.06,
+  };
+
+  // Day 1-2 pacing: small evolve ~10-15s, big evolve ~30-45s.
+  // scale: permanent body size, +~9% every level (cap MAX_PLAYER_SCALE).
+  JB.LEVELS = [
+    { level: 1, xp: 0,   formIndex: 0, scale: 1.000, hp: 100, dmg: 13, projectiles: 1 },
+    { level: 2, xp: 38,  formIndex: 1, scale: 1.092, hp: 125, dmg: 16, projectiles: 2, transform: true, banner: '小進化 · 野狼' },
+    { level: 3, xp: 95,  formIndex: 1, scale: 1.191, hp: 150, dmg: 20, projectiles: 2 },
+    { level: 4, xp: 175,  formIndex: 2, scale: 1.299, hp: 195, dmg: 26, projectiles: 3, transform: true, banner: '一變：血狼' },
+    { level: 5, xp: 280, formIndex: 2, scale: 1.415, hp: 235, dmg: 27, projectiles: 3 },
+    { level: 6, xp: 420, formIndex: 3, scale: 1.541, hp: 290, dmg: 34, projectiles: 4, transform: true, banner: '二變：嘯月狼' },
+    { level: 7, xp: 590, formIndex: 3, scale: 1.677, hp: 345, dmg: 42, projectiles: 4 },
+    { level: 8, xp: 790, formIndex: 4, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '三變：半人狼王' },
+  ];
+
+  // Only two enemy types (from original sanxiu / xiaoyao, renamed).
+  JB.ENEMIES = {
+    sanxiu: {
+      id: 'sanxiu', name: '村民', hp: 18, dmg: 6, xp: 3,
+      speed: 68, radius: 15, color: '#b8a888', accent: '#6e6250', ai: 'melee',
+    },
+    xiaoyao: {
+      id: 'xiaoyao', name: '獵犬', hp: 10, dmg: 5, xp: 2,
+      speed: 128, radius: 12, color: '#7a5c38', accent: '#c9a35f', ai: 'melee',
+    },
+  };
+
+  JB.WAVES = [
+    { start: 0,   end: 30,   interval: 0.95, batch: 2, pool: [['sanxiu', 7], ['xiaoyao', 3]] },
+    { start: 30,  end: 90,   interval: 0.78, batch: 3, pool: [['sanxiu', 7], ['xiaoyao', 3]] },
+    { start: 90,  end: 9999, interval: 0.68, batch: 3, pool: [['sanxiu', 6], ['xiaoyao', 4]] },
+  ];
+
+  // The only three level-up choices in Day 1-2.
+  JB.LEVELUP_CHOICES = [
+    { id: 'atk',   name: '加攻擊',   desc: '彈幕傷害 +20%', stat: 'dmgPct',          val: 0.20 },
+    { id: 'speed', name: '加移速',   desc: '移動速度 +10%', stat: 'speedPct',        val: 0.10 },
+    { id: 'maw',   name: '加吞噬範圍', desc: '吞噬半徑 +35%', stat: 'devourRadiusPct', val: 0.35 },
+  ];
+})(window);
+
+</script>
+<script>
+(function (global) {
+  'use strict';
+  const JB = (global.JiuBian = global.JiuBian || {});
+
+  JB.CHARACTERS = [
+    {
+      id: 'wolf',
+      name: '狼',
+      forms: ['幼狼', '野狼', '血狼', '嘯月狼', '半人狼王'],
+      statMultipliers: { hp: 1.0, speed: 1.0, dmg: 1.0 },
+
+      initState(player) {
+        player.charState = { attackTimer: 0.25 };
+      },
+
+      // Barrage: auto-lock nearest enemy; evolution adds projectiles.
+      basicAttack(player, dt, engine) {
+        const cs = player.charState;
+        cs.attackTimer -= dt;
+        if (cs.attackTimer > 0) return;
+        const target = engine.findNearestEnemy(player.x, player.y, 500);
+        if (!target) { cs.attackTimer = 0.08; return; }
+        cs.attackTimer = 0.38;
+        const atkAngle = Math.atan2(target.y - player.y, target.x - player.x);
+        if (Math.hypot(player.vx, player.vy) < 40) player.angle = atkAngle;
+        const count = JB.LEVELS[player.level - 1].projectiles;
+        const dmg = engine.getPlayerDamage();
+        const spread = 0.15;
+        for (let i = 0; i < count; i++) {
+          const off = count === 1 ? 0 : (i - (count - 1) / 2) * spread;
+          const a = atkAngle + off;
+          engine.spawnPlayerProjectile({
+            x: player.x + Math.cos(atkAngle) * 18,
+            y: player.y + Math.sin(atkAngle) * 18,
+            vx: Math.cos(a) * 580, vy: Math.sin(a) * 580,
+            radius: 9, dmg, pierce: 1, life: 0.95,
+            color: player.formIndex >= 2 ? '#ff4757' : '#f0b865', kind: 'clawWave',
+          });
+        }
+        engine.audio.playBite();
+      },
+    },
+  ];
+
+  JB.getCharacter = function (id) {
+    return JB.CHARACTERS.find((c) => c.id === id) || JB.CHARACTERS[0];
+  };
+})(window);
+
+</script>
+<script>
+(function (global) {
+  'use strict';
+
+  const JB = (global.JiuBian = global.JiuBian || {});
+
+  class AudioManager {
+    constructor() {
+      this.ctx = null;
+      this.masterGain = null;
+      this.musicGain = null;
+      this.sfxGain = null;
+      this.muted = false;
+      this.volume = 0.65;
+      this.musicLevel = 1;
+      this.playingMusic = false;
+      this._step = 0;
+      this._musicTimer = null;
+    }
+
+    unlock() {
+      if (!this.ctx) {
+        const AC = global.AudioContext || global.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.masterGain = this.ctx.createGain();
+        this.musicGain = this.ctx.createGain();
+        this.sfxGain = this.ctx.createGain();
+        this.musicGain.gain.value = 0.34;
+        this.sfxGain.gain.value = 0.72;
+        this.musicGain.connect(this.masterGain);
+        this.sfxGain.connect(this.masterGain);
+        this.masterGain.connect(this.ctx.destination);
+        this._applyMasterGain();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+
+    _applyMasterGain() {
+      if (!this.masterGain || !this.ctx) return;
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.02);
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      this._applyMasterGain();
+      this._saveSettings();
+      return this.muted;
+    }
+
+    setVolume(v) {
+      this.volume = Math.max(0, Math.min(1, v));
+      this._applyMasterGain();
+      this._saveSettings();
+    }
+
+    setMusicState(level) {
+      this.musicLevel = level;
+    }
+
+    startMusic() {
+      this.unlock();
+      if (this._musicTimer) return;
+      this.playingMusic = true;
+      this._step = 0;
+      // 130 BPM sixteenth/eighth groove (~230ms per 8th note)
+      this._musicTimer = setInterval(() => {
+        if (!this.playingMusic || !this.ctx || this.muted || this.ctx.state !== 'running') return;
+        this._tickMusic();
+      }, 230);
+    }
+
+    stopMusic() {
+      this.playingMusic = false;
+      if (this._musicTimer) {
+        clearInterval(this._musicTimer);
+        this._musicTimer = null;
+      }
+    }
+
+    _tickMusic() {
+      const t = this.ctx.currentTime;
+      const step = this._step % 16;
+      this._step++;
+
+      const lv = this.musicLevel;
+      const scale = [110, 130.81, 146.83, 164.81, 196.0, 220, 261.63]; // A minor pentatonic
+
+      // Layer 1 (Lv 1+): 單鼓 (Deep war drum)
+      if (step % 4 === 0 || (lv >= 4 && step % 4 === 2)) {
+        this._tone(step % 8 === 0 ? 78 : 62, 0.18, 'sine', 0.28, t, this.musicGain, 32);
+      }
+
+      // Layer 2 (Lv 2+): 弦樂 (Dark bowed ostinato)
+      if (lv >= 2 && step % 2 === 0) {
+        const idx = [0, 2, 3, 2, 0, 4, 3, 1][(step / 2) % 8];
+        this._tone(scale[idx], 0.22, 'sawtooth', 0.075, t, this.musicGain, null, 950);
+      }
+
+      // Layer 3 (Lv 4+): 合唱 (Low dark choir pad)
+      if (lv >= 4 && step % 8 === 0) {
+        const root = step === 0 ? 110 : 98;
+        this._tone(root, 1.5, 'triangle', 0.09, t, this.musicGain, null, 600);
+        this._tone(root * 1.5, 1.5, 'sine', 0.06, t, this.musicGain);
+      }
+
+      // Layer 4 (Lv 6+): 鐘聲 (Ancient bronze bell accents)
+      if (lv >= 6 && (step === 0 || step === 10)) {
+        const bellFreq = step === 0 ? 440 : 329.63;
+        this._tone(bellFreq, 0.85, 'sine', 0.07, t, this.musicGain);
+        this._tone(bellFreq * 2.02, 0.45, 'triangle', 0.03, t, this.musicGain);
+      }
+
+      // Layer 5 (Lv 8 / Boss): 全編制高張力節奏
+      if (lv >= 8 && step % 2 === 1) {
+        const high = scale[(step * 3) % scale.length] * 2;
+        this._tone(high, 0.12, 'square', 0.035, t, this.musicGain, null, 1400);
+      }
+    }
+
+    _tone(freq, dur, type, gainVal, startTime, dest, dropToFreq, filterHz) {
+      if (!this.ctx || !dest) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, startTime);
+      if (dropToFreq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, dropToFreq), startTime + dur);
+      }
+
+      g.gain.setValueAtTime(0.0001, startTime);
+      g.gain.linearRampToValueAtTime(gainVal, startTime + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+      if (filterHz) {
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(filterHz, startTime);
+        osc.connect(flt);
+        flt.connect(g);
+      } else {
+        osc.connect(g);
+      }
+      g.connect(dest);
+      osc.start(startTime);
+      osc.stop(startTime + dur + 0.02);
+    }
+
+    playBite() {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      const jitter = 0.9 + Math.random() * 0.2;
+      this._tone(240 * jitter, 0.09, 'sawtooth', 0.16, t, this.sfxGain, 70, 1200);
+    }
+
+    playDevour(combo) {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      const pitchBoost = Math.min(1.85, 1 + Math.min(combo || 0, 20) * 0.04);
+      // Gulp: pitch falls then a short chew crunch (filtered noise).
+      this._tone(320 * pitchBoost, 0.13, 'triangle', 0.20, t, this.sfxGain, 120 * pitchBoost);
+      this._tone(150 * pitchBoost, 0.09, 'sine', 0.16, t + 0.04, this.sfxGain, 70);
+      const dur = 0.07;
+      const buf = this.ctx.createBuffer(1, Math.ceil(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = 900 * pitchBoost;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.22, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(flt); flt.connect(g); g.connect(this.sfxGain);
+      src.start(t);
+    }
+
+    playTransformRoar(mult) {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      const m = mult || 1;
+      this._tone(110, 0.75, 'sawtooth', 0.28 * m, t, this.sfxGain, 55, 650);
+      this._tone(165, 0.65, 'square', 0.12 * m, t + 0.04, this.sfxGain, 82, 900);
+      this._tone(330, 0.50, 'sine', 0.14 * m, t + 0.10, this.sfxGain, 220);
+    }
+
+    playLevelUpConfirm() {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      this._tone(392, 0.14, 'triangle', 0.20, t, this.sfxGain);
+      this._tone(587.33, 0.22, 'sine', 0.22, t + 0.08, this.sfxGain);
+    }
+
+    playHitThud() {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime;
+      this._tone(105, 0.13, 'sine', 0.25, t, this.sfxGain, 42);
+    }
+  }
+
+  JB.AudioManager = AudioManager;
+})(window);
+
+</script>
+<script>
+(function (global) {
+  'use strict';
+
+  const JB = (global.JiuBian = global.JiuBian || {});
+
+  class Renderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.width = canvas.width;
+      this.height = canvas.height;
+      this._ambientMist = Array.from({ length: 28 }, () => ({
+        x: Math.random() * 2000 - 1000,
+        y: Math.random() * 2000 - 1000,
+        r: 40 + Math.random() * 90,
+        vx: (Math.random() - 0.5) * 18,
+        vy: (Math.random() - 0.5) * 12,
+        a: 0.03 + Math.random() * 0.04,
+      }));
+    }
+
+    resize(w, h) {
+      this.width = w;
+      this.height = h;
+      const dpr = Math.min(2, global.devicePixelRatio || 1);
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    render(engine) {
+      const ctx = this.ctx;
+      const w = this.width;
+      const h = this.height;
+      ctx.save();
+
+      // Background ink-black
+      ctx.fillStyle = '#0c0b10';
+      ctx.fillRect(0, 0, w, h);
+
+      const camX = engine.camera.x + engine.shakeOffset.x;
+      const camY = engine.camera.y + engine.shakeOffset.y;
+      const zoom = engine.camera.zoom || 1;
+
+      ctx.translate(w * 0.5, h * 0.5);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-camX, -camY);
+
+      this._drawGround(ctx, camX, camY, w / zoom, h / zoom);
+      this._drawArenaBoundary(ctx, engine);
+      this._drawCorpses(ctx, engine);
+      this._drawEnemies(ctx, engine);
+      this._drawPlayer(ctx, engine);
+      this._drawProjectiles(ctx, engine);
+      this._drawSlashesAndRings(ctx, engine);
+      this._drawParticles(ctx, engine);
+      this._drawFloatingTexts(ctx, engine);
+      this._drawAmbientMist(ctx, camX, camY, engine.time);
+
+      ctx.restore();
+
+      // Screen-space overlays
+      this._drawScreenOverlays(ctx, w, h, engine);
+    }
+
+    _hash2D(ix, iy) {
+      let n = (ix * 374761393 + iy * 668265263) ^ 0x5bf03635;
+      n = (n ^ (n >> 13)) * 1274126177;
+      return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+    }
+
+    _drawGround(ctx, camX, camY, viewW, viewH) {
+      const tile = 220;
+      const startX = Math.floor((camX - viewW * 0.6) / tile);
+      const endX = Math.floor((camX + viewW * 0.6) / tile);
+      const startY = Math.floor((camY - viewH * 0.6) / tile);
+      const endY = Math.floor((camY + viewH * 0.6) / tile);
+
+      // Dark forest floor: mossy patches per tile (deterministic).
+      for (let gx = startX; gx <= endX; gx++) {
+        for (let gy = startY; gy <= endY; gy++) {
+          const h0 = this._hash2D(gx * 3 + 7, gy * 5 - 11);
+          ctx.fillStyle = h0 > 0.5 ? 'rgba(36, 52, 38, 0.62)' : 'rgba(24, 30, 34, 0.62)';
+          ctx.fillRect(gx * tile, gy * tile, tile, tile);
+        }
+      }
+      ctx.strokeStyle = 'rgba(130, 38, 38, 0.07)';
+      ctx.lineWidth = 1;
+      for (let gx = startX; gx <= endX + 1; gx++) {
+        ctx.beginPath(); ctx.moveTo(gx * tile, startY * tile); ctx.lineTo(gx * tile, (endY + 1) * tile); ctx.stroke();
+      }
+      for (let gy = startY; gy <= endY + 1; gy++) {
+        ctx.beginPath(); ctx.moveTo(startX * tile, gy * tile); ctx.lineTo((endX + 1) * tile, gy * tile); ctx.stroke();
+      }
+
+      for (let gx = startX; gx <= endX; gx++) {
+        for (let gy = startY; gy <= endY; gy++) {
+          const h1 = this._hash2D(gx, gy);
+          if (h1 < 0.42) continue;
+          const h2 = this._hash2D(gx + 17, gy - 23);
+          const h3 = this._hash2D(gx - 41, gy + 11);
+          const x = gx * tile + h2 * (tile - 40) + 20;
+          const y = gy * tile + h3 * (tile - 40) + 20;
+          const kind = Math.floor(h1 * 100) % 7;
+          ctx.save();
+          ctx.translate(x, y);
+          if (kind === 0 || kind === 1) {
+            // Pine silhouette (dark forest)
+            ctx.fillStyle = 'rgba(0,0,0,0.45)';
+            ctx.beginPath(); ctx.ellipse(3, 16, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#18281c';
+            ctx.strokeStyle = 'rgba(90, 140, 100, 0.5)';
+            ctx.lineWidth = 1.2;
+            for (let s = 0; s < 3; s++) {
+              const wdt = 26 - s * 6, top = -34 + s * 15;
+              ctx.beginPath();
+              ctx.moveTo(0, top); ctx.lineTo(wdt / 2, top + 22); ctx.lineTo(-wdt / 2, top + 22);
+              ctx.closePath(); ctx.fill(); ctx.stroke();
+            }
+            ctx.fillStyle = '#1c1410'; ctx.fillRect(-2.5, 8, 5, 10);
+          } else if (kind === 2) {
+            ctx.fillStyle = 'rgba(38, 34, 44, 0.75)';
+            ctx.beginPath(); ctx.ellipse(0, 0, 18, 10, h2 * Math.PI, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = 'rgba(180, 150, 90, 0.14)'; ctx.stroke();
+          } else if (kind === 3) {
+            ctx.strokeStyle = 'rgba(180, 45, 45, 0.14)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.stroke();
+          } else if (kind === 4) {
+            ctx.strokeStyle = 'rgba(110, 100, 115, 0.25)';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-14, -6); ctx.lineTo(0, 2); ctx.lineTo(15, -4); ctx.stroke();
+          } else if (kind === 5) {
+            const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+            grad.addColorStop(0, 'rgba(120, 22, 28, 0.22)');
+            grad.addColorStop(1, 'rgba(120, 22, 28, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill();
+          } else {
+            ctx.fillStyle = 'rgba(0,0,0,0.4)';
+            ctx.beginPath(); ctx.ellipse(4, 6, 12, 6, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#25222c'; ctx.fillRect(-7, -14, 14, 18);
+            ctx.fillStyle = 'rgba(212, 169, 72, 0.35)'; ctx.fillRect(-2, -10, 4, 8);
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    _drawArenaBoundary(ctx, engine) {
+      const radius = JB.CONFIG.ARENA_RADIUS;
+      ctx.save();
+      // Blood-mist arena wall, always visible when approached.
+      ctx.strokeStyle = 'rgba(255, 90, 90, 0.16)';
+      ctx.lineWidth = 30;
+      ctx.beginPath(); ctx.arc(0, 0, radius + 15, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(205, 32, 32, 0.7)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(212, 169, 72, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([14, 18]);
+      ctx.beginPath(); ctx.arc(0, 0, radius - 10, engine.time * 0.05, engine.time * 0.05 + Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawCorpses(ctx, engine) {
+      for (const c of engine.corpses) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        const fade = (!c.flying && c.life < JB.CONFIG.CORPSE_BLINK_TIME)
+          ? 0.35 + 0.65 * (c.life / JB.CONFIG.CORPSE_BLINK_TIME) : 1;
+        ctx.globalAlpha = fade;
+
+        // Blood pool where the enemy fell (stays put while crystal waits).
+        ctx.fillStyle = 'rgba(90, 12, 18, 0.55)';
+        ctx.beginPath(); ctx.ellipse(0, 6, c.radius * 1.05, c.radius * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath(); ctx.ellipse(0, 5, c.radius * 0.8, c.radius * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+
+        const pop = c.age < 0.25 ? 0.4 + (c.age / 0.25) * 0.6 : 1;
+        const pulse = 1 + Math.sin(engine.time * 6 + c.seed) * 0.14;
+        let sx = pop * pulse, sy = pop * pulse;
+        if (c.flying) {
+          const t = Math.min(1, c.flyT || 0);
+          const shrink = 1 - t * 0.45;
+          sx *= shrink; sy *= shrink * (1 + t * 0.35);
+          ctx.rotate(c.flyAngle || 0);
+        }
+        ctx.scale(sx, sy);
+
+        // Glow halo so the crystal reads at a glance.
+        const glowR = c.radius * 2.1;
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, glowR);
+        g.addColorStop(0, 'rgba(255, 70, 70, 0.5)');
+        g.addColorStop(0.55, 'rgba(201, 42, 42, 0.22)');
+        g.addColorStop(1, 'rgba(201, 42, 42, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, glowR, 0, Math.PI * 2); ctx.fill();
+
+        // Blood-meat crystal: faceted diamond with white-hot core.
+        const r = c.radius * 0.78;
+        const bob = c.flying ? 0 : Math.sin(engine.time * 4 + c.seed) * 2.5;
+        ctx.translate(0, bob - 4);
+        ctx.shadowColor = '#ff3030';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = '#c92a2a';
+        ctx.strokeStyle = '#ffb3ab';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.25);
+        ctx.lineTo(r * 0.72, -r * 0.25);
+        ctx.lineTo(r * 0.45, r * 0.95);
+        ctx.lineTo(-r * 0.45, r * 0.95);
+        ctx.lineTo(-r * 0.72, -r * 0.25);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255, 120, 110, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.25); ctx.lineTo(r * 0.72, -r * 0.25); ctx.lineTo(0, r * 0.1);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fff1e8';
+        ctx.beginPath(); ctx.arc(0, -r * 0.15, r * 0.26, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    _drawEnemies(ctx, engine) {
+      for (const e of engine.enemies) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+        ctx.beginPath();
+        ctx.ellipse(0, e.radius * 0.72, e.radius * 0.9, e.radius * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const flash = e.flashTimer > 0;
+        const body = flash ? '#ffffff' : e.color;
+        const accent = flash ? '#ffffff' : e.accent;
+        ctx.rotate(e.angle || 0);
+        if (e.typeId === 'xiaoyao') {
+          // Hunting dog: elongated body, snout, ears, tail.
+          ctx.fillStyle = body; ctx.strokeStyle = accent; ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(e.radius * 1.35, 0);
+          ctx.lineTo(e.radius * 0.55, -e.radius * 0.62);
+          ctx.lineTo(-e.radius * 0.85, -e.radius * 0.55);
+          ctx.lineTo(-e.radius * 1.25, -e.radius * 0.95);
+          ctx.lineTo(-e.radius * 0.95, 0);
+          ctx.lineTo(-e.radius * 0.85, e.radius * 0.55);
+          ctx.lineTo(e.radius * 0.55, e.radius * 0.62);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.moveTo(e.radius * 0.45, -e.radius * 0.55);
+          ctx.lineTo(e.radius * 0.75, -e.radius * 1.05);
+          ctx.lineTo(e.radius * 0.05, -e.radius * 0.7);
+          ctx.moveTo(e.radius * 0.45, e.radius * 0.55);
+          ctx.lineTo(e.radius * 0.75, e.radius * 1.05);
+          ctx.lineTo(e.radius * 0.05, e.radius * 0.7);
+          ctx.fill();
+          ctx.fillStyle = flash ? '#fff' : '#ffcf5f';
+          ctx.beginPath(); ctx.arc(e.radius * 0.72, -e.radius * 0.2, 2, 0, Math.PI * 2);
+          ctx.arc(e.radius * 0.72, e.radius * 0.2, 2, 0, Math.PI * 2); ctx.fill();
+        } else {
+          // Villager: round body, head toward facing, simple robe wedge.
+          ctx.fillStyle = body; ctx.strokeStyle = accent; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, e.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.moveTo(e.radius * 0.95, 0);
+          ctx.lineTo(-e.radius * 0.5, -e.radius * 0.75);
+          ctx.lineTo(-e.radius * 0.5, e.radius * 0.75);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = flash ? '#fff' : '#e8c9a0';
+          ctx.beginPath(); ctx.arc(e.radius * 0.42, 0, e.radius * 0.42, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = accent; ctx.stroke();
+        }
+        ctx.restore();
+        if (e.hp < e.maxHp) {
+          const bw = e.radius * 1.8;
+          ctx.fillStyle = 'rgba(0,0,0,0.6)';
+          ctx.fillRect(e.x - bw / 2, e.y - e.radius - 10, bw, 3.5);
+          ctx.fillStyle = '#d93838';
+          ctx.fillRect(e.x - bw / 2, e.y - e.radius - 10, bw * Math.max(0, e.hp / e.maxHp), 3.5);
+        }
+      }
+    }
+
+    _drawPlayer(ctx, engine) {
+      const p = engine.player;
+      // Faint devour ring (one cue among several, not the only one).
+      const devourR = JB.CONFIG.DEVOUR_RADIUS * (1 + p.stats.devourRadiusPct);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 90, 90, 0.20)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 10]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, devourR, engine.time * 0.6, engine.time * 0.6 + Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      // Devour pulse: spring offset peaking ~4.3%, smooth rise and fall.
+      const pulse = 1 + Math.max(-0.012, Math.min(JB.CONFIG.DEVOUR_PULSE_MAX, p.pulseOffset || 0));
+      const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse;
+      const level = Math.max(1, Math.min(8, p.level));
+
+      // One distinct look per level, so every level-up visibly changes the
+      // wolf (body / mane / accent / aura), not only transform levels.
+      const looks = [
+        { body: '#454052', mane: '#8a7f9e', accent: '#cbb7e8', aura: '150,130,190' },
+        { body: '#4d3a33', mane: '#b07a52', accent: '#e8b07d', aura: '200,140,80' },
+        { body: '#573038', mane: '#c65a4a', accent: '#ff9a7a', aura: '220,110,80' },
+        { body: '#6e222a', mane: '#e0483e', accent: '#ff7a5c', aura: '230,60,50' },
+        { body: '#7d1a28', mane: '#ff5a4d', accent: '#ffb199', aura: '255,70,60' },
+        { body: '#3f4f6e', mane: '#a9c6e8', accent: '#d9e6ff', aura: '140,180,230' },
+        { body: '#38365c', mane: '#8f9fe8', accent: '#c9d4ff', aura: '130,150,240' },
+        { body: '#671a26', mane: '#d4a948', accent: '#f5d061', aura: '230,180,80' },
+      ];
+      const look = looks[level - 1];
+      const hurtFlash = p.flashTimer > 0;
+      const devourFlash = p.devourFlashTimer > 0;
+      const bodyCol = hurtFlash ? '#ffffff' : (devourFlash ? '#ff8a7a' : look.body);
+      const maneCol = hurtFlash || devourFlash ? '#ffffff' : look.mane;
+      const accentCol = hurtFlash || devourFlash ? '#ffffff' : look.accent;
+
+      // Ground shadow (elongated, follows the wolf silhouette).
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.beginPath(); ctx.ellipse(-r * 0.1, r * 0.78, r * 1.3, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Blood-boil glow at combo x10: one brief red burst around the wolf,
+      // bright at the centre of the burst and fading out, never covering
+      // the middle of the battlefield.
+      if (p.bloodBoilGlowTimer > 0) {
+        const gt = Math.min(1, p.bloodBoilGlowTimer / JB.CONFIG.BLOOD_BOIL_GLOW_DURATION);
+        const expand = 1 - gt;
+        const glowR = r * (2.0 + 0.8 * expand);
+        const bg = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, glowR);
+        bg.addColorStop(0, `rgba(255, 45, 45, ${0.42 * gt})`);
+        bg.addColorStop(0.55, `rgba(220, 25, 25, ${0.22 * gt})`);
+        bg.addColorStop(1, 'rgba(220, 25, 25, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.arc(0, 0, glowR, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = `rgba(255, 60, 50, ${0.8 * gt})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, r * (1.3 + 0.95 * expand), 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 140, 120, ${0.5 * gt})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(0, 0, r * (1.05 + 0.7 * expand), 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // Aura halo, tinted by level.
+      const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.85);
+      halo.addColorStop(0, `rgba(${look.aura}, 0.30)`);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(0, 0, r * 1.85, 0, Math.PI * 2); ctx.fill();
+
+      // Aura rings unlock as the wolf grows: one from Lv3, a second,
+      // counter-rotating, from Lv6.
+      if (level >= 3) {
+        ctx.save();
+        ctx.strokeStyle = accentCol;
+        ctx.globalAlpha = 0.4;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([10, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.52, engine.time * 1.4, engine.time * 1.4 + Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (level >= 6) {
+        ctx.save();
+        ctx.strokeStyle = maneCol;
+        ctx.globalAlpha = 0.32;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 9]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.78, -engine.time * 1.1, -engine.time * 1.1 + Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.rotate(p.angle);
+      const speed = Math.hypot(p.vx, p.vy);
+      const trot = Math.sin(engine.time * (6 + speed / 26)) * Math.min(1, speed / 170);
+      const wag = Math.sin(engine.time * 5.2) * 0.09;
+
+      // Bushy tail, bigger and bushier every level.
+      ctx.save();
+      ctx.translate(-r * 0.8, 0);
+      ctx.rotate(wag);
+      const tailS = 0.82 + level * 0.05;
+      ctx.scale(tailS, tailS);
+      ctx.fillStyle = bodyCol;
+      ctx.strokeStyle = maneCol;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.3);
+      ctx.quadraticCurveTo(-r * 0.85, -r * 0.52, -r * 1.22, 0);
+      ctx.quadraticCurveTo(-r * 0.85, r * 0.52, 0, r * 0.3);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = accentCol;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.82, -r * 0.26);
+      ctx.quadraticCurveTo(-r * 1.1, -r * 0.14, -r * 1.22, 0);
+      ctx.quadraticCurveTo(-r * 1.1, r * 0.14, -r * 0.82, r * 0.26);
+      ctx.quadraticCurveTo(-r * 0.94, 0, -r * 0.82, -r * 0.26);
+      ctx.fill();
+      ctx.restore();
+
+      // Four legs / paws, trotting while moving.
+      ctx.fillStyle = bodyCol;
+      ctx.strokeStyle = maneCol;
+      ctx.lineWidth = 1.6;
+      const legs = [
+        [r * 0.48, -r * 0.58, trot], [r * 0.48, r * 0.58, -trot],
+        [-r * 0.55, -r * 0.55, -trot], [-r * 0.55, r * 0.55, trot],
+      ];
+      for (const leg of legs) {
+        ctx.beginPath();
+        ctx.ellipse(leg[0] + leg[2] * r * 0.14, leg[1], r * 0.3, r * 0.17, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+
+      // Neck mane ruff: more spikes and longer with every level.
+      const spikes = 4 + level;
+      const maneOuter = r * (0.78 + level * 0.045);
+      ctx.fillStyle = maneCol;
+      ctx.strokeStyle = accentCol;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const a = (i / (spikes * 2)) * Math.PI * 2;
+        const rad = i % 2 === 0 ? maneOuter : maneOuter * 0.72;
+        const mx = r * 0.28 + Math.cos(a) * rad * 0.92;
+        const my = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // Elongated wolf body: broad shoulders, tapered rear.
+      ctx.fillStyle = bodyCol;
+      ctx.strokeStyle = maneCol;
+      ctx.lineWidth = 2.2 + level * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.82, 0);
+      ctx.quadraticCurveTo(r * 0.6, -r * 0.6, -r * 0.12, -r * 0.62);
+      ctx.quadraticCurveTo(-r * 0.82, -r * 0.42, -r * 0.98, 0);
+      ctx.quadraticCurveTo(-r * 0.82, r * 0.42, -r * 0.12, r * 0.62);
+      ctx.quadraticCurveTo(r * 0.6, r * 0.6, r * 0.82, 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // Spine demon-marking, branching from Lv4.
+      ctx.strokeStyle = accentCol;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = Math.max(2, r * 0.13);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-r * 0.72, 0); ctx.lineTo(r * 0.42, 0); ctx.stroke();
+      if (level >= 4) {
+        ctx.lineWidth = Math.max(1.4, r * 0.08);
+        for (const bx of [-r * 0.45, -r * 0.12, r * 0.2]) {
+          ctx.beginPath();
+          ctx.moveTo(bx, 0); ctx.lineTo(bx - r * 0.22, -r * 0.34);
+          ctx.moveTo(bx, 0); ctx.lineTo(bx - r * 0.22, r * 0.34);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      // Horns from Lv6, larger and gilded at Lv8 (still a wolf silhouette).
+      if (level >= 6) {
+        const hornS = level >= 8 ? 1.3 : 1.0;
+        ctx.strokeStyle = accentCol;
+        ctx.lineWidth = Math.max(2.4, r * 0.15);
+        ctx.lineCap = 'round';
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(r * 0.52, sgn * r * 0.36);
+          ctx.quadraticCurveTo(r * 0.22, sgn * r * 0.92 * hornS, -r * 0.08, sgn * r * 1.04 * hornS);
+          ctx.stroke();
+        }
+      }
+
+      // Pointed wolf ears, taller every level, with inner-ear accent.
+      const earTip = r * (0.84 + level * 0.028);
+      for (const sgn of [-1, 1]) {
+        ctx.fillStyle = bodyCol;
+        ctx.strokeStyle = maneCol;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.5, sgn * r * 0.3);
+        ctx.lineTo(r * 0.86, sgn * earTip);
+        ctx.lineTo(r * 1.02, sgn * r * 0.22);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = accentCol;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.66, sgn * r * 0.34);
+        ctx.lineTo(r * 0.86, sgn * earTip * 0.8);
+        ctx.lineTo(r * 0.92, sgn * r * 0.3);
+        ctx.closePath(); ctx.fill();
+      }
+
+      // Skull.
+      ctx.fillStyle = bodyCol;
+      ctx.strokeStyle = maneCol;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(r * 0.72, 0, r * 0.48, r * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      // Long tapered muzzle and nose.
+      ctx.beginPath();
+      ctx.moveTo(r * 0.9, -r * 0.3);
+      ctx.quadraticCurveTo(r * 1.3, -r * 0.2, r * 1.56, -r * 0.07);
+      ctx.lineTo(r * 1.6, 0);
+      ctx.lineTo(r * 1.56, r * 0.07);
+      ctx.quadraticCurveTo(r * 1.3, r * 0.2, r * 0.9, r * 0.3);
+      ctx.quadraticCurveTo(r * 1.05, 0, r * 0.9, -r * 0.3);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = p.bloodBoilGlowTimer > 0 ? '#ff2a2a' : '#160d10';
+      ctx.beginPath();
+      ctx.ellipse(r * 1.56, 0, r * 0.11, r * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fangs, more prominent from Lv4.
+      const fang = r * (level >= 4 ? 0.2 : 0.13);
+      ctx.fillStyle = '#fff4e0';
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(r * 1.18, sgn * r * 0.15);
+        ctx.lineTo(r * 1.34, sgn * (r * 0.15 + fang));
+        ctx.lineTo(r * 1.42, sgn * r * 0.12);
+        ctx.closePath(); ctx.fill();
+      }
+
+      // Forehead marking from Lv5.
+      if (level >= 5) {
+        ctx.fillStyle = accentCol;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.66, 0);
+        ctx.lineTo(r * 0.54, -r * 0.13);
+        ctx.lineTo(r * 0.42, 0);
+        ctx.lineTo(r * 0.54, r * 0.13);
+        ctx.closePath(); ctx.fill();
+      }
+
+      // Glowing eyes.
+      ctx.save();
+      ctx.shadowColor = level >= 4 ? '#ff3333' : '#f5b841';
+      ctx.shadowBlur = 9;
+      ctx.fillStyle = level >= 4 ? '#ff4444' : '#f5b841';
+      ctx.beginPath();
+      ctx.arc(r * 0.84, -r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
+      ctx.arc(r * 0.84, r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    }
+    _drawProjectiles(ctx, engine) {
+      for (const pr of engine.playerProjectiles) {
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(Math.atan2(pr.vy, pr.vx));
+        ctx.fillStyle = pr.color;
+        ctx.shadowColor = pr.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.moveTo(pr.radius * 1.5, 0);
+        ctx.quadraticCurveTo(0, -pr.radius * 0.9, -pr.radius * 0.9, -pr.radius * 0.55);
+        ctx.quadraticCurveTo(-pr.radius * 0.25, 0, -pr.radius * 0.9, pr.radius * 0.55);
+        ctx.quadraticCurveTo(0, pr.radius * 0.9, pr.radius * 1.5, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    _drawSlashesAndRings(ctx, engine) {
+      for (const s of engine.slashes) {
+        const a = s.life / s.maxLife;
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.angle);
+        ctx.strokeStyle = s.color;
+        ctx.globalAlpha = a;
+        ctx.lineWidth = 4 * a + 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, s.radius, -0.75, 0.75);
+        ctx.stroke();
+        ctx.restore();
+      }
+      for (const rg of engine.rings) {
+        const t = 1 - rg.life / rg.maxLife;
+        ctx.save();
+        ctx.strokeStyle = rg.color;
+        ctx.globalAlpha = 1 - t;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(rg.x, rg.y, rg.radius * (0.3 + 0.7 * t), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    _drawParticles(ctx, engine) {
+      for (const pt of engine.particles) {
+        const a = Math.max(0, pt.life / pt.maxLife);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * a + 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    _drawFloatingTexts(ctx, engine) {
+      ctx.textAlign = 'center';
+      for (const ft of engine.floatingTexts) {
+        const a = Math.max(0, ft.life / ft.maxLife);
+        ctx.globalAlpha = a;
+        const size = ft.size || (ft.crit ? 20 : 13);
+        ctx.font = `bold ${size}px "Noto Serif TC", serif`;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    _drawAmbientMist(ctx, camX, camY, time) {
+      for (const m of this._ambientMist) {
+        const mx = camX + ((((m.x + time * m.vx) % 1800) + 1800) % 1800) - 900;
+        const my = camY + ((((m.y + time * m.vy) % 1200) + 1200) % 1200) - 600;
+        const g = ctx.createRadialGradient(mx, my, 4, mx, my, m.r);
+        g.addColorStop(0, `rgba(140, 28, 32, ${m.a})`);
+        g.addColorStop(1, 'rgba(140, 28, 32, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    _drawScreenOverlays(ctx, w, h, engine) {
+      if (engine.player.bloodBoilTimer > 0) {
+        const g = ctx.createRadialGradient(w / 2, h / 2, w * 0.28, w / 2, h / 2, w * 0.65);
+        g.addColorStop(0, 'rgba(180, 20, 20, 0)');
+        g.addColorStop(1, 'rgba(200, 25, 25, 0.15)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+      if (engine.transformBannerTimer > 0) {
+        const t = engine.transformBannerTimer;
+        ctx.save();
+        ctx.fillStyle = `rgba(12, 5, 8, ${Math.min(0.42, t * 0.4)})`;
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(212, 169, 72, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 120 + (1.1 - t) * 170, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f5d061';
+        ctx.font = 'bold 44px "Noto Serif TC", serif';
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+        ctx.strokeText(engine.transformBannerText, w / 2, h * 0.32);
+        ctx.fillText(engine.transformBannerText, w / 2, h * 0.32);
+        ctx.restore();
+      }
+      if (engine.state === 'playing' && engine.time < 14) {
+        const msg = engine.time < 7
+          ? 'WASD / 方向鍵移動 · 彈幕自動攻擊'
+          : '走近血肉晶核吞噬 · 食得越多，狼越大';
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.font = '15px "Noto Serif TC", sans-serif';
+        const tw = Math.min(w - 32, 460);
+        ctx.fillStyle = 'rgba(15, 12, 18, 0.72)';
+        ctx.fillRect(w / 2 - tw / 2, h - 64, tw, 36);
+        ctx.strokeStyle = 'rgba(212, 169, 72, 0.45)';
+        ctx.strokeRect(w / 2 - tw / 2, h - 64, tw, 36);
+        ctx.fillStyle = '#efe6d5';
+        ctx.fillText(msg, w / 2, h - 41);
+        ctx.restore();
+      }
+    }
+  }
+
+  JB.Renderer = Renderer;
+})(window);
+
+</script>
+<script>
+(function (global) {
+  'use strict';
+
+  const JB = (global.JiuBian = global.JiuBian || {});
+
+  class SpatialGrid {
+    constructor(cellSize) {
+      this.cellSize = cellSize;
+      this.cells = new Map();
+    }
+
+    clear() {
+      this.cells.clear();
+    }
+
+    _key(cx, cy) {
+      return (cx << 16) ^ (cy & 0xffff);
+    }
+
+    insert(entity) {
+      const cx = Math.floor(entity.x / this.cellSize);
+      const cy = Math.floor(entity.y / this.cellSize);
+      const k = this._key(cx, cy);
+      let arr = this.cells.get(k);
+      if (!arr) {
+        arr = [];
+        this.cells.set(k, arr);
+      }
+      arr.push(entity);
+    }
+
+    query(x, y, radius) {
+      const minX = Math.floor((x - radius) / this.cellSize);
+      const maxX = Math.floor((x + radius) / this.cellSize);
+      const minY = Math.floor((y - radius) / this.cellSize);
+      const maxY = Math.floor((y + radius) / this.cellSize);
+      const res = [];
+      for (let cx = minX; cx <= maxX; cx++) {
+        for (let cy = minY; cy <= maxY; cy++) {
+          const arr = this.cells.get(this._key(cx, cy));
+          if (arr) {
+            for (let i = 0; i < arr.length; i++) res.push(arr[i]);
+          }
+        }
+      }
+      return res;
+    }
+  }
+
+  class GameEngine {
+    constructor(canvas, uiCallbacks) {
+      this.canvas = canvas;
+      this.ui = uiCallbacks;
+      this.renderer = new JB.Renderer(canvas);
+      this.audio = new JB.AudioManager();
+      this.grid = new SpatialGrid(120);
+
+      this.state = 'menu'; // menu | playing | paused | levelup | defeat
+      const defaultId = JB.CHARACTERS[0].id;
+      this.selectedCharId = defaultId;
+      this.charDef = JB.getCharacter(defaultId);
+
+      this.keys = {};
+      this.mouse = { down: false, x: 0, y: 0 };
+      this._rafId = null;
+      this._lastTs = 0;
+      this._nextId = 1;
+
+      const params = new URLSearchParams(global.location.search);
+      this.autoPilot = params.get('auto') === '1'; // scripted-play test hook
+      this.autoPickTimer = 0;
+      this.debug = { godmode: false, spawnMult: 1 };
+
+      this._bindInput();
+      this.resetRun(defaultId);
+    }
+
+    _bindInput() {
+      global.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+        this.keys[k] = true;
+        this.audio.unlock();
+        if (k === 'm') {
+          const muted = this.audio.toggleMute();
+          if (this.ui.onAudioChange) this.ui.onAudioChange(muted, this.audio.volume);
+          return;
+        }
+        if (this.state === 'levelup') {
+          if (k === '1' || k === '2' || k === '3') this.pickLevelUpCard(parseInt(k, 10) - 1);
+          return;
+        }
+        if (this.state === 'menu' || this.state === 'defeat') {
+          if (e.key === 'Enter' || k === ' ') this.startRun(this.selectedCharId);
+          return;
+        }
+        if (this.state === 'playing') {
+          if (e.key === 'Escape' || k === 'p') this.togglePause();
+          else if (k === 'r') this.startRun(this.selectedCharId);
+        } else if (this.state === 'paused') {
+          if (e.key === 'Escape' || k === 'p') this.togglePause();
+          else if (k === 'r') this.startRun(this.selectedCharId);
+        }
+      });
+      global.addEventListener('keyup', (e) => {
+        this.keys[e.key.toLowerCase()] = false;
+      });
+      const setPointer = (e) => {
+        this.mouse.x = e.clientX;
+        this.mouse.y = e.clientY;
+      };
+      this.canvas.addEventListener('pointerdown', (e) => {
+        this.audio.unlock();
+        this.mouse.down = true;
+        setPointer(e);
+      });
+      global.addEventListener('pointermove', setPointer);
+      global.addEventListener('pointerup', () => { this.mouse.down = false; });
+      global.addEventListener('pointercancel', () => { this.mouse.down = false; });
+    }
+
+    resetRun(charId) {
+      this.selectedCharId = charId || JB.CHARACTERS[0].id;
+      this.charDef = JB.getCharacter(this.selectedCharId);
+      const lv1 = JB.LEVELS[0];
+
+      this.time = 0;
+      this.transformFreezeTimer = 0;
+      this.transformBannerTimer = 0;
+      this.transformBannerText = '';
+      this.evolveLog = [];
+      this.camera = { x: 0, y: 0, zoom: 1, targetZoom: 1 };
+      this.shakeTimer = 0;
+      this.shakeAmp = 0;
+      this.shakeOffset = { x: 0, y: 0 };
+      this.enemies = [];
+      this.corpses = [];
+      this.playerProjectiles = [];
+      this.slashes = [];
+      this.rings = [];
+      this.particles = [];
+      this.floatingTexts = [];
+      this.spawnTimer = 0.7;
+      this.pendingLevelUps = 0;
+      this.currentChoices = [];
+
+      this.player = {
+        x: 0, y: 0, vx: 0, vy: 0, angle: 0, radius: 17,
+        level: 1, formIndex: 0, scale: lv1.scale, baseScale: lv1.scale,
+        xp: 0, hp: lv1.hp, maxHp: lv1.hp,
+        growth: 0, devourCount: 0,
+        combo: 0, maxCombo: 0, comboTimer: 0, bloodBoilTimer: 0,
+        bloodBoilGlowTimer: 0, pulseOffset: 0, pulseVel: 0,
+        devourFlashTimer: 0, flashTimer: 0,
+        stats: { devourRadiusPct: 0, speedPct: 0, dmgPct: 0 },
+      };
+      this.charDef.initState(this.player);
+    }
+
+    startRun(charId) {
+      this.resetRun(charId);
+      this.state = 'playing';
+      this.audio.unlock();
+      this.audio.setMusicState(1);
+      this.audio.startMusic();
+      // Opening pack already in view so the loop reads within seconds.
+      const opening = ['sanxiu', 'sanxiu', 'xiaoyao', 'sanxiu', 'sanxiu', 'xiaoyao', 'sanxiu'];
+      opening.forEach((type, i) => {
+        const a = (i / opening.length) * Math.PI * 2 + 0.4;
+        const d = 310 + (i % 3) * 55;
+        this._spawnEnemyOutsideView(type, { x: Math.cos(a) * d, y: Math.sin(a) * d });
+      });
+      if (!this._rafId) {
+        this._lastTs = performance.now();
+        this._rafId = requestAnimationFrame((ts) => this._loop(ts));
+      }
+      if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+    }
+
+    togglePause() {
+      if (this.state === 'playing') {
+        this.state = 'paused';
+        if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+      } else if (this.state === 'paused') {
+        this.state = 'playing';
+        this._lastTs = performance.now();
+        if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+      }
+    }
+
+    returnToMenu() {
+      this.state = 'menu';
+      this.audio.stopMusic();
+      if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+    }
+
+    _loop(ts) {
+      const rawDt = Math.min(0.05, Math.max(0.001, (ts - this._lastTs) / 1000));
+      this._lastTs = ts;
+
+      if (this.autoPilot && this.state === 'levelup') {
+        this.autoPickTimer += rawDt;
+        if (this.autoPickTimer > 0.35) {
+          this.autoPickTimer = 0;
+          this.pickLevelUpCard(Math.floor(Math.random() * 3));
+        }
+      }
+      if (this.state === 'playing') {
+        this._update(rawDt);
+        this.renderer.render(this);
+        if (this.ui.onHudUpdate) this.ui.onHudUpdate(this);
+      } else if (this.state === 'paused' || this.state === 'levelup' || this.state === 'defeat') {
+        if (this.transformBannerTimer > 0) this.transformBannerTimer = Math.max(0, this.transformBannerTimer - rawDt);
+        this.renderer.render(this);
+      }
+
+      this._rafId = requestAnimationFrame((nextTs) => this._loop(nextTs));
+    }
+
+    _update(rawDt) {
+      if (this.transformBannerTimer > 0) this.transformBannerTimer = Math.max(0, this.transformBannerTimer - rawDt);
+      if (this.shakeTimer > 0) {
+        this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
+        this.shakeOffset.x = (Math.random() - 0.5) * 2 * this.shakeAmp;
+        this.shakeOffset.y = (Math.random() - 0.5) * 2 * this.shakeAmp;
+      } else {
+        this.shakeOffset.x = 0;
+        this.shakeOffset.y = 0;
+      }
+      if (this.transformFreezeTimer > 0) {
+        this.transformFreezeTimer = Math.max(0, this.transformFreezeTimer - rawDt);
+        this._updateParticles(rawDt);
+        this._updateCamera(rawDt);
+        if (this.transformFreezeTimer <= 0 && this.pendingLevelUps > 0 && this.state === 'playing') {
+          this._openNextLevelUp();
+        }
+        return;
+      }
+      const dt = rawDt;
+      this.time += dt;
+      this._updatePlayer(dt);
+      this._updateWaves(dt);
+      this.charDef.basicAttack(this.player, dt, this);
+      this._rebuildGrid();
+      this._updateEnemies(dt);
+      this._updateProjectiles(dt);
+      this._updateCorpses(dt);
+      this._updateParticles(dt);
+      this._updateCamera(rawDt);
+    }
+
+    getPlayerSpeed() {
+      const p = this.player;
+      let bonus = p.stats.speedPct;
+      if (p.bloodBoilTimer > 0) bonus += JB.CONFIG.BLOOD_BOIL_SPEED;
+      bonus = Math.min(JB.CONFIG.SPEED_BONUS_CAP, bonus);
+      return JB.CONFIG.BASE_SPEED * (1 + bonus);
+    }
+
+    getPlayerDamage() {
+      const p = this.player;
+      let mult = 1 + p.stats.dmgPct;
+      if (p.bloodBoilTimer > 0) mult += JB.CONFIG.BLOOD_BOIL_DMG;
+      return JB.LEVELS[p.level - 1].dmg * mult;
+    }
+
+    getDevourRadius() {
+      return JB.CONFIG.DEVOUR_RADIUS * (1 + this.player.stats.devourRadiusPct);
+    }
+
+    _updatePlayer(dt) {
+      const p = this.player;
+      if (p.flashTimer > 0) p.flashTimer = Math.max(0, p.flashTimer - dt);
+      if (p.devourFlashTimer > 0) p.devourFlashTimer = Math.max(0, p.devourFlashTimer - dt);
+      if (p.bloodBoilTimer > 0) p.bloodBoilTimer = Math.max(0, p.bloodBoilTimer - dt);
+      if (p.bloodBoilGlowTimer > 0) p.bloodBoilGlowTimer = Math.max(0, p.bloodBoilGlowTimer - dt);
+      // Devour pulse spring: each swallow kicks it, it peaks ~4.3% and
+      // settles smoothly; re-triggering mid-pulse adds instead of jumping.
+      if (p.pulseOffset !== 0 || p.pulseVel !== 0) {
+        const steps = 2, h = dt / steps;
+        for (let i = 0; i < steps; i++) {
+          p.pulseVel += (-JB.CONFIG.DEVOUR_PULSE_SPRING * p.pulseOffset
+            - JB.CONFIG.DEVOUR_PULSE_DAMPING * p.pulseVel) * h;
+          p.pulseOffset += p.pulseVel * h;
+        }
+        if (p.pulseOffset > JB.CONFIG.DEVOUR_PULSE_MAX) {
+          p.pulseOffset = JB.CONFIG.DEVOUR_PULSE_MAX;
+          p.pulseVel = Math.min(p.pulseVel, 0);
+        } else if (p.pulseOffset < -0.012) {
+          p.pulseOffset = -0.012;
+          p.pulseVel = Math.max(p.pulseVel, 0);
+        }
+        if (Math.abs(p.pulseOffset) < 0.0004 && Math.abs(p.pulseVel) < 0.004) {
+          p.pulseOffset = 0;
+          p.pulseVel = 0;
+        }
+      }
+      if (p.comboTimer > 0) {
+        p.comboTimer -= dt;
+        if (p.comboTimer <= 0) p.combo = 0;
+      }
+
+      let ix = 0, iy = 0;
+      if (this.keys['w'] || this.keys['arrowup']) iy -= 1;
+      if (this.keys['s'] || this.keys['arrowdown']) iy += 1;
+      if (this.keys['a'] || this.keys['arrowleft']) ix -= 1;
+      if (this.keys['d'] || this.keys['arrowright']) ix += 1;
+
+      if (ix === 0 && iy === 0 && this.autoPilot) {
+        // Scripted play: chase crystals first, else hunt at barrage range.
+        let tx = null, ty = null, best = 560;
+        for (const c of this.corpses) {
+          if (c.flying) continue;
+          const d = Math.hypot(c.x - p.x, c.y - p.y);
+          if (d < best) { best = d; tx = c.x; ty = c.y; }
+        }
+        if (tx === null) {
+          let bd = 1e9, be = null;
+          for (const e of this.enemies) {
+            const d = Math.hypot(e.x - p.x, e.y - p.y);
+            if (d < bd) { bd = d; be = e; }
+          }
+          if (be && bd > 210) { tx = be.x; ty = be.y; }
+          else if (be) { tx = p.x - (be.y - p.y); ty = p.y + (be.x - p.x); }
+        }
+        if (tx !== null) { ix = tx - p.x; iy = ty - p.y; }
+        let fx = 0, fy = 0;
+        for (const e of this.enemies) {
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d < 125 && d > 0) { fx += (p.x - e.x) / d * (125 - d); fy += (p.y - e.y) / d * (125 - d); }
+        }
+        if (fx !== 0 || fy !== 0) { ix += fx * 2.2; iy += fy * 2.2; }
+      }
+
+      if (ix === 0 && iy === 0 && this.mouse.down) {
+        const rect = this.canvas.getBoundingClientRect();
+        const dx = this.mouse.x - (rect.left + rect.width / 2);
+        const dy = this.mouse.y - (rect.top + rect.height / 2);
+        if (Math.hypot(dx, dy) > 12) { ix = dx; iy = dy; }
+      }
+
+      const len = Math.hypot(ix, iy);
+      const maxSpd = this.getPlayerSpeed();
+      const tvx = len > 0 ? (ix / len) * maxSpd : 0;
+      const tvy = len > 0 ? (iy / len) * maxSpd : 0;
+      const accelRate = Math.min(1, dt / JB.CONFIG.ACCEL_TIME);
+      p.vx += (tvx - p.vx) * accelRate;
+      p.vy += (tvy - p.vy) * accelRate;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      // Arena boundary.
+      const dc = Math.hypot(p.x, p.y);
+      const maxR = JB.CONFIG.ARENA_RADIUS - p.radius;
+      if (dc > maxR) {
+        p.x *= maxR / dc;
+        p.y *= maxR / dc;
+      }
+
+      if (len > 0) {
+        const targetAng = Math.atan2(iy, ix);
+        let diff = targetAng - p.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = JB.CONFIG.TURN_SPEED * dt;
+        p.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
+      }
+    }
+
+    _updateCamera(dt) {
+      const lag = Math.min(1, dt / JB.CONFIG.CAMERA_LAG);
+      this.camera.x += (this.player.x - this.camera.x) * lag;
+      this.camera.y += (this.player.y - this.camera.y) * lag;
+      if (this.transformBannerTimer > 0) {
+        this.camera.targetZoom = 0.88;
+      } else {
+        this.camera.targetZoom = 1.0;
+      }
+      this.camera.zoom += (this.camera.targetZoom - this.camera.zoom) * Math.min(1, dt * 5);
+    }
+
+    _rebuildGrid() {
+      this.grid.clear();
+      for (let i = 0; i < this.enemies.length; i++) {
+        this.grid.insert(this.enemies[i]);
+      }
+    }
+
+    _getCurrentWave() {
+      for (const w of JB.WAVES) {
+        if (this.time >= w.start && this.time < w.end) return w;
+      }
+      return JB.WAVES[JB.WAVES.length - 1];
+    }
+
+    _updateWaves(dt) {
+      const wave = this._getCurrentWave();
+      this.spawnTimer -= dt * this.debug.spawnMult;
+      if (this.spawnTimer <= 0) {
+        this.spawnTimer = wave.interval;
+        if (this.enemies.length < JB.CONFIG.MAX_ENEMIES) {
+          const count = Math.min(wave.batch, JB.CONFIG.MAX_ENEMIES - this.enemies.length);
+          for (let i = 0; i < count; i++) {
+            this._spawnEnemyOutsideView(this._pickWeighted(wave.pool));
+          }
+        }
+      }
+    }
+
+    _pickWeighted(pool) {
+      let total = 0;
+      for (const item of pool) total += item[1];
+      let r = Math.random() * total;
+      for (const item of pool) {
+        r -= item[1];
+        if (r <= 0) return item[0];
+      }
+      return pool[0][0];
+    }
+
+    _spawnEnemyOutsideView(typeId, customPos) {
+      if (this.enemies.length >= JB.CONFIG.MAX_ENEMIES) return null;
+      const tpl = JB.ENEMIES[typeId];
+      if (!tpl) return null;
+      let x, y;
+      if (customPos) {
+        x = customPos.x; y = customPos.y;
+      } else {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 480 + Math.random() * 150;
+        x = this.player.x + Math.cos(ang) * dist;
+        y = this.player.y + Math.sin(ang) * dist;
+      }
+      const dc = Math.hypot(x, y);
+      const maxR = JB.CONFIG.ARENA_RADIUS - 30;
+      if (dc > maxR) { x *= maxR / dc; y *= maxR / dc; }
+      const minutes = this.time / 60;
+      const hpScale = 1 + JB.CONFIG.ENEMY_HP_SCALE_PER_MIN * minutes;
+      const dmgScale = 1 + JB.CONFIG.ENEMY_DMG_SCALE_PER_MIN * minutes;
+      const e = {
+        id: this._nextId++, typeId, name: tpl.name, x, y, angle: 0,
+        radius: tpl.radius,
+        hp: Math.round(tpl.hp * hpScale), maxHp: Math.round(tpl.hp * hpScale),
+        dmg: tpl.dmg * dmgScale, xp: tpl.xp, speed: tpl.speed,
+        color: tpl.color, accent: tpl.accent, ai: tpl.ai,
+        flashTimer: 0, contactCd: 0,
+      };
+      this.enemies.push(e);
+      return e;
+    }
+
+    _updateEnemies(dt) {
+      const p = this.player;
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
+        if (e.contactCd > 0) e.contactCd = Math.max(0, e.contactCd - dt);
+        if (e.hp <= 0) { this._killEnemy(e, i); continue; }
+        const dx = p.x - e.x;
+        const dy = p.y - e.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        e.angle = Math.atan2(dy, dx);
+        let sepX = 0, sepY = 0;
+        const near = this.grid.query(e.x, e.y, e.radius * 2.4);
+        for (let j = 0; j < near.length; j++) {
+          const o = near[j];
+          if (o === e) continue;
+          const sx = e.x - o.x, sy = e.y - o.y;
+          const sd = Math.hypot(sx, sy);
+          const minD = e.radius + o.radius;
+          if (sd > 0 && sd < minD) {
+            const push = (minD - sd) / minD;
+            sepX += (sx / sd) * push * 95;
+            sepY += (sy / sd) * push * 95;
+          }
+        }
+        e.x += ((dx / dist) * e.speed + sepX) * dt;
+        e.y += ((dy / dist) * e.speed + sepY) * dt;
+        if (dist <= e.radius + p.radius * p.scale && e.contactCd <= 0) {
+          e.contactCd = 0.9;
+          this.damagePlayer(e.dmg, e);
+        }
+      }
+    }
+
+    damagePlayer(rawDmg, attacker) {
+      if (this.debug.godmode || this.transformFreezeTimer > 0 || this.state !== 'playing') return;
+      const p = this.player;
+      let dmg = rawDmg;
+      if (this.time < JB.CONFIG.EARLY_DMG_HALVE_TIME) dmg *= 0.5;
+      p.hp -= Math.max(1, dmg);
+      p.flashTimer = 0.12;
+      this.audio.playHitThud();
+      if (p.hp <= 0) {
+        p.hp = 0;
+        this._triggerDefeat();
+      }
+    }
+
+    damageEnemy(enemy, rawDmg, opts) {
+      if (!enemy || enemy.hp <= 0) return;
+      const isCrit = Math.random() < JB.CONFIG.CRIT_BASE_CHANCE;
+      const dmg = rawDmg * (isCrit ? JB.CONFIG.CRIT_BASE_MULT : 1);
+      enemy.hp -= dmg;
+      enemy.flashTimer = 0.09;
+      this.spawnParticles(enemy.x, enemy.y, '#e8dcc8', 3, 90, 0.22);
+      if (isCrit) {
+        this.floatingTexts.push({
+          x: enemy.x + (Math.random() - 0.5) * 16,
+          y: enemy.y - enemy.radius - 6,
+          text: `${Math.round(dmg)}!`, color: '#f5d061', crit: true,
+          life: 0.55, maxLife: 0.55,
+        });
+      }
+      if (enemy.hp <= 0) {
+        const idx = this.enemies.indexOf(enemy);
+        if (idx !== -1) this._killEnemy(enemy, idx);
+      }
+    }
+
+    _killEnemy(enemy, idx) {
+      this.enemies.splice(idx, 1);
+      this.spawnParticles(enemy.x, enemy.y, enemy.color, 10, 150, 0.42);
+      this.spawnParticles(enemy.x, enemy.y, '#c92a2a', 8, 120, 0.4);
+      // Kill gives half the妖力; devouring the crystal gives the other half.
+      this._gainXp(enemy.xp * 0.5);
+      if (this.corpses.length >= JB.CONFIG.MAX_CORPSES) this.corpses.shift();
+      // Blood-meat crystal appears at the corpse spot and stays there
+      // (12s) until the wolf comes close enough to devour it.
+      this.corpses.push({
+        x: enemy.x, y: enemy.y,
+        radius: Math.max(13, enemy.radius),
+        xp: enemy.xp * 0.5,
+        life: JB.CONFIG.CORPSE_LIFETIME,
+        age: 0,
+        seed: Math.random() * Math.PI * 2,
+        flying: false, flyT: 0, flyDur: JB.CONFIG.DEVOUR_FLY_TIME,
+        fromX: enemy.x, fromY: enemy.y, ctrlX: enemy.x, ctrlY: enemy.y,
+        flyAngle: 0,
+      });
+    }
+
+    _updateCorpses(dt) {
+      const p = this.player;
+      const devourR = this.getDevourRadius();
+      for (let i = this.corpses.length - 1; i >= 0; i--) {
+        const c = this.corpses[i];
+        c.age += dt;
+        if (c.flying) {
+          c.flyT += dt / c.flyDur;
+          const t = Math.min(1, c.flyT);
+          const e = t * t * (3 - 2 * t); // smoothstep: slow start, fast swallow
+          const mouthX = p.x + Math.cos(p.angle) * 16 * p.scale;
+          const mouthY = p.y + Math.sin(p.angle) * 16 * p.scale;
+          const px = c.x, py = c.y;
+          // Quadratic bezier arc: corpse spot -> control point -> wolf mouth.
+          const u = 1 - e;
+          c.x = u * u * c.fromX + 2 * u * e * c.ctrlX + e * e * mouthX;
+          c.y = u * u * c.fromY + 2 * u * e * c.ctrlY + e * e * mouthY;
+          c.flyAngle = Math.atan2(c.y - py, c.x - px);
+          // Trail particles along the flight path.
+          this.spawnParticles(c.x, c.y, '#ff5a4d', 2, 26, 0.3);
+          if (t >= 1) {
+            this._finishDevour(c);
+            this.corpses.splice(i, 1);
+          }
+          continue;
+        }
+        c.life -= dt;
+        if (c.life <= 0) { this.corpses.splice(i, 1); continue; }
+        const dist = Math.hypot(p.x - c.x, p.y - c.y);
+        // Sit visibly at the corpse spot briefly before suction starts.
+        if (c.age > 0.35 && dist <= devourR) {
+          c.flying = true;
+          c.flyT = 0;
+          c.fromX = c.x; c.fromY = c.y;
+          c.flyDur = Math.max(0.3, Math.min(0.52, JB.CONFIG.DEVOUR_FLY_TIME + dist / 900));
+          // Arc control point: midpoint lifted sideways/up for a curved path.
+          const mx = (c.x + p.x) / 2, my = (c.y + p.y) / 2;
+          const dx = p.x - c.x, dy = p.y - c.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const side = (c.seed > Math.PI ? 1 : -1) * Math.min(70, d * 0.38);
+          c.ctrlX = mx + (-dy / d) * side;
+          c.ctrlY = my + (dx / d) * side - 26;
+        }
+      }
+    }
+
+    _finishDevour(c) {
+      const p = this.player;
+      p.growth += 1;
+      p.devourCount += 1;
+      // Short pulse on every swallow (~4.3% peak, smooth fall).
+      p.pulseVel = Math.min(1.3, p.pulseVel + JB.CONFIG.DEVOUR_PULSE_IMPULSE);
+      p.devourFlashTimer = 0.14;
+      // Wolf also grows a little with every devour, within a small cap so
+      // the ~9% permanent jump on level-up stays clear.
+      p.scale = Math.min(JB.CONFIG.MAX_PLAYER_SCALE,
+        p.baseScale + Math.min(JB.CONFIG.DEVOUR_GROWTH_CAP, p.devourCount * JB.CONFIG.DEVOUR_GROWTH_PER));
+
+      p.combo += 1;
+      p.comboTimer = JB.CONFIG.COMBO_WINDOW;
+      if (p.combo > p.maxCombo) p.maxCombo = p.combo;
+
+      this.floatingTexts.push({
+        x: p.x + (Math.random() - 0.5) * 22, y: p.y - 34 * p.scale,
+        text: `+${c.xp % 1 === 0 ? c.xp : c.xp.toFixed(1)} 妖力`,
+        color: '#ff9a8a', size: 15, life: 0.7, maxLife: 0.7,
+      });
+      if (p.combo >= JB.CONFIG.COMBO_THRESHOLD) {
+        p.bloodBoilTimer = JB.CONFIG.BLOOD_BOIL_DURATION;
+        if (p.combo === JB.CONFIG.COMBO_THRESHOLD || p.combo % 5 === 0) {
+          this.floatingTexts.push({
+            x: p.x, y: p.y - 58 * p.scale,
+            text: p.combo === JB.CONFIG.BLOOD_BOIL_COMBO ? '連食 x10 · 血沸' : `連食 x${p.combo}`,
+            color: '#ff4242', crit: true, size: 24,
+            life: 0.95, maxLife: 0.95,
+          });
+        }
+      }
+      // Reaching combo x10 fires one brief red blood-boil glow.
+      if (p.combo === JB.CONFIG.BLOOD_BOIL_COMBO) {
+        p.bloodBoilGlowTimer = JB.CONFIG.BLOOD_BOIL_GLOW_DURATION;
+        this.spawnRing(p.x, p.y, 110 * p.scale, '#ff2a2a', 0.55);
+        this.spawnParticles(p.x, p.y, '#ff3b30', 16, 170, 0.45);
+      }
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * JB.CONFIG.DEVOUR_HEAL_PCT);
+      this.spawnParticles(p.x, p.y, '#c92a2a', 8, 120, 0.3);
+      this.spawnParticles(p.x, p.y, '#ffd9c9', 4, 70, 0.24);
+      this.audio.playDevour(p.combo);
+      this._gainXp(c.xp);
+    }
+
+    _gainXp(amount) {
+      const p = this.player;
+      if (p.level >= JB.LEVELS.length) return;
+      p.xp += amount;
+      while (p.level < JB.LEVELS.length && p.xp >= JB.LEVELS[p.level].xp) {
+        this._levelUp();
+      }
+    }
+
+    _levelUp() {
+      const p = this.player;
+      p.level += 1;
+      const lvData = JB.LEVELS[p.level - 1];
+      const oldMax = p.maxHp;
+      p.maxHp = lvData.hp;
+      p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - oldMax) + p.maxHp * JB.CONFIG.LEVELUP_HEAL_PCT);
+      p.baseScale = lvData.scale;
+      p.scale = Math.min(JB.CONFIG.MAX_PLAYER_SCALE,
+        p.baseScale + Math.min(JB.CONFIG.DEVOUR_GROWTH_CAP, p.devourCount * JB.CONFIG.DEVOUR_GROWTH_PER));
+      p.formIndex = lvData.formIndex;
+      this.evolveLog.push({ level: p.level, time: this.time, banner: lvData.banner || null });
+
+      // 0.25s freeze + light shake + short banner on transform levels.
+      this.transformFreezeTimer = 0.25;
+      if (lvData.transform) {
+        this.transformBannerTimer = 1.1;
+        this.transformBannerText = lvData.banner;
+        this.addShake(0.22, 5);
+        this.spawnRing(p.x, p.y, 170, '#d4a948', 0.6);
+        this.spawnParticles(p.x, p.y, '#c92a2a', 34, 250, 0.7);
+        this.audio.playTransformRoar(1.0);
+        this.audio.setMusicState(p.level);
+      } else {
+        this.spawnRing(p.x, p.y, 110, '#38b87c', 0.45);
+        this.spawnParticles(p.x, p.y, '#52e3a4', 16, 170, 0.45);
+      }
+      this.pendingLevelUps += 1;
+      // Choice modal opens after the freeze (see _update).
+    }
+
+    _openNextLevelUp() {
+      if (this.pendingLevelUps <= 0) return;
+      this.pendingLevelUps -= 1;
+      this.currentChoices = JB.LEVELUP_CHOICES.slice();
+      this.state = 'levelup';
+      if (this.ui.onLevelUp) this.ui.onLevelUp(this.currentChoices);
+    }
+
+    pickLevelUpCard(index) {
+      if (this.state !== 'levelup' || index < 0 || index >= this.currentChoices.length) return;
+      const card = this.currentChoices[index];
+      const p = this.player;
+      this.audio.playLevelUpConfirm();
+      p.stats[card.stat] = (p.stats[card.stat] || 0) + card.val;
+      this.floatingTexts.push({
+        x: p.x, y: p.y - 44 * p.scale, text: card.name,
+        color: '#f5d061', crit: true, size: 19, life: 0.9, maxLife: 0.9,
+      });
+      if (this.pendingLevelUps > 0) {
+        this._openNextLevelUp();
+      } else {
+        this.state = 'playing';
+        this._lastTs = performance.now();
+        if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+      }
+    }
+
+    _updateProjectiles(dt) {
+      for (let i = this.playerProjectiles.length - 1; i >= 0; i--) {
+        const pr = this.playerProjectiles[i];
+        pr.life -= dt;
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        this.spawnParticles(pr.x, pr.y, pr.color, 1, 12, 0.18);
+        if (!pr.hitSet) pr.hitSet = new Set();
+        const near = this.queryEnemiesInRadius(pr.x, pr.y, pr.radius + 20);
+        for (const e of near) {
+          if (pr.hitSet.has(e.id)) continue;
+          if (Math.hypot(e.x - pr.x, e.y - pr.y) <= pr.radius + e.radius) {
+            pr.hitSet.add(e.id);
+            this.damageEnemy(e, pr.dmg, { source: 'proj' });
+            pr.pierce -= 1;
+            if (pr.pierce <= 0) break;
+          }
+        }
+        if (pr.life <= 0 || pr.pierce <= 0) this.playerProjectiles.splice(i, 1);
+      }
+    }
+
+    _updateParticles(dt) {
+      for (let i = this.slashes.length - 1; i >= 0; i--) {
+        this.slashes[i].life -= dt;
+        if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+      }
+      for (let i = this.rings.length - 1; i >= 0; i--) {
+        this.rings[i].life -= dt;
+        if (this.rings[i].life <= 0) this.rings.splice(i, 1);
+      }
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.life -= dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        if (pt.life <= 0) this.particles.splice(i, 1);
+      }
+      for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = this.floatingTexts[i];
+        ft.life -= dt;
+        ft.y -= 28 * dt;
+        if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+      }
+    }
+
+    _triggerDefeat() {
+      if (this.state === 'defeat') return;
+      this.state = 'defeat';
+      this.audio.stopMusic();
+      this.spawnParticles(this.player.x, this.player.y, '#c92a2a', 36, 220, 0.8);
+      if (this.ui.onEnd) this.ui.onEnd(false, this._getRunSummary());
+    }
+
+    _getRunSummary() {
+      const p = this.player;
+      return {
+        time: this.time,
+        level: p.level,
+        formName: this.charDef.forms[p.formIndex] || this.charDef.forms[0],
+        devourCount: p.devourCount,
+        maxCombo: p.maxCombo,
+      };
+    }
+
+    // Helper queries used by characters & engine
+    findEnemyById(id) {
+      return this.enemies.find((e) => e.id === id) || null;
+    }
+
+    findNearestEnemy(x, y, maxRadius) {
+      const list = this.grid.query(x, y, maxRadius);
+      let best = null;
+      let bestD2 = maxRadius * maxRadius;
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        const d2 = (e.x - x) ** 2 + (e.y - y) ** 2;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = e;
+        }
+      }
+      return best;
+    }
+
+    queryEnemiesInRadius(x, y, radius) {
+      const list = this.grid.query(x, y, radius + 40);
+      const res = [];
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (Math.hypot(e.x - x, e.y - y) <= radius + e.radius) res.push(e);
+      }
+      return res;
+    }
+
+    spawnPlayerProjectile(cfg) {
+      this.playerProjectiles.push(cfg);
+    }
+
+    spawnSlash(x, y, angle, radius, color) {
+      this.slashes.push({ x, y, angle, radius, color, life: 0.16, maxLife: 0.16 });
+    }
+
+    spawnRing(x, y, radius, color, dur) {
+      this.rings.push({ x, y, radius, color, life: dur, maxLife: dur });
+    }
+
+    spawnParticles(x, y, color, count, speed, life) {
+      const budget = JB.CONFIG.MAX_PARTICLES - this.particles.length;
+      const n = Math.min(count, Math.max(0, budget));
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const s = (0.3 + Math.random() * 0.7) * speed;
+        this.particles.push({
+          x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+          color, size: 2 + Math.random() * 3, life, maxLife: life,
+        });
+      }
+    }
+
+    addShake(dur, amp) {
+      this.shakeTimer = Math.max(this.shakeTimer, dur);
+      this.shakeAmp = Math.max(this.shakeAmp, amp);
+    }
+
+    // Scripted-play / acceptance hook.
+    getStats() {
+      const p = this.player;
+      return {
+        state: this.state, time: Math.round(this.time * 10) / 10,
+        level: p.level, form: this.charDef.forms[p.formIndex],
+        hp: Math.ceil(p.hp), maxHp: p.maxHp,
+        devourCount: p.devourCount, combo: p.combo, maxCombo: p.maxCombo,
+        enemies: this.enemies.length, corpses: this.corpses.length,
+        projectiles: JB.LEVELS[p.level - 1].projectiles,
+        scale: Math.round(p.scale * 100) / 100,
+        pulsePct: Math.round((p.pulseOffset || 0) * 1000) / 10,
+        bloodBoilGlow: p.bloodBoilGlowTimer > 0,
+        evolveLog: this.evolveLog.slice(),
+      };
+    }
+
+    debugSkipLevel() {
+      if (this.player.level < JB.LEVELS.length) {
+        this.player.xp = JB.LEVELS[this.player.level].xp;
+        this._levelUp();
+      }
+    }
+  }
+
+  JB.GameEngine = GameEngine;
+})(window);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var JB = window.JiuBian;
+  var canvas = document.getElementById('gameCanvas');
+  var els = {
+    start: document.getElementById('startScreen'),
+    hud: document.getElementById('hud'),
+    levelUp: document.getElementById('levelUpModal'),
+    pause: document.getElementById('pauseModal'),
+    end: document.getElementById('endScreen')
+  };
+  function fmtTime(sec) {
+    var s = Math.max(0, Math.floor(sec));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  function hideAll() {
+    els.start.classList.add('hidden');
+    els.levelUp.classList.add('hidden');
+    els.pause.classList.add('hidden');
+    els.end.classList.add('hidden');
+  }
+  var engine = new JB.GameEngine(canvas, {
+    onStateChange: function (state) {
+      hideAll();
+      if (state === 'menu') { els.hud.classList.add('hidden'); els.start.classList.remove('hidden'); }
+      else if (state === 'playing') { els.hud.classList.remove('hidden'); }
+      else if (state === 'paused') { els.hud.classList.remove('hidden'); els.pause.classList.remove('hidden'); }
+    },
+    onHudUpdate: function (eng) {
+      var p = eng.player;
+      document.getElementById('hudLevel').textContent =
+        eng.charDef.forms[p.formIndex] + ' · ' + p.level + ' 級';
+      document.getElementById('hpFill').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
+      document.getElementById('hpText').textContent = Math.ceil(p.hp) + ' / ' + Math.ceil(p.maxHp);
+      var curBase = JB.LEVELS[p.level - 1].xp;
+      var nextXp = p.level < JB.LEVELS.length ? JB.LEVELS[p.level].xp : curBase + 1;
+      var pct = p.level >= JB.LEVELS.length ? 100 :
+        Math.min(100, Math.max(0, ((p.xp - curBase) / (nextXp - curBase)) * 100));
+      document.getElementById('xpFill').style.width = pct + '%';
+      document.getElementById('hudTime').textContent = fmtTime(eng.time);
+      document.getElementById('hudDevour').textContent = '吞噬：' + p.devourCount;
+      var comboEl = document.getElementById('hudCombo');
+      if (p.combo >= 3) {
+        comboEl.classList.remove('hidden');
+        comboEl.textContent = '連食 x' + p.combo;
+      } else {
+        comboEl.classList.add('hidden');
+      }
+    },
+    onLevelUp: function (picks) {
+      hideAll();
+      els.hud.classList.remove('hidden');
+      els.levelUp.classList.remove('hidden');
+      var row = document.getElementById('cardsRow');
+      row.innerHTML = '';
+      picks.forEach(function (c, idx) {
+        var btn = document.createElement('button');
+        btn.className = 'upgrade-card';
+        btn.innerHTML = '<span class="key-badge">' + (idx + 1) + '</span>' +
+          '<span class="card-name">' + c.name + '</span>' +
+          '<span class="card-desc">' + c.desc + '</span>';
+        btn.addEventListener('click', function () { engine.pickLevelUpCard(idx); });
+        row.appendChild(btn);
+      });
+    },
+    onEnd: function (won, summary) {
+      hideAll();
+      els.hud.classList.add('hidden');
+      els.end.classList.remove('hidden');
+      document.getElementById('endStats').innerHTML =
+        '<div>形態：' + summary.formName + '（' + summary.level + ' 級）</div>' +
+        '<div>吞噬：' + summary.devourCount + ' · 最高連食：x' + summary.maxCombo + '</div>' +
+        '<div>用時：' + fmtTime(summary.time) + '</div>';
+    }
+  });
+  window.__jiubian = engine;
+  window.__JB_STATS__ = function () { return engine.getStats(); };
+
+  function handleResize() { engine.renderer.resize(window.innerWidth, window.innerHeight); }
+  window.addEventListener('resize', handleResize);
+  handleResize();
+
+  document.getElementById('btnStart').addEventListener('click', function () { engine.startRun('wolf'); });
+  document.getElementById('btnRetry').addEventListener('click', function () { engine.startRun('wolf'); });
+  document.getElementById('btnResume').addEventListener('click', function () { engine.togglePause(); });
+  document.getElementById('btnRestart').addEventListener('click', function () { engine.startRun('wolf'); });
+
+  if (engine.autoPilot) engine.startRun('wolf');
+})();
+</script>
+</body>
+</html>
