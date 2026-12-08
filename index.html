@@ -67,7 +67,12 @@
     .title{font-size:32px;}
     .cards-row{flex-direction:column;align-items:stretch;width:min(340px,92vw);}
     .upgrade-card{width:100%;min-height:0;padding:16px;}
-    .hud-tl{width:46vw;}
+    .hud-tl{width:44vw;}
+    .hud-tr{max-width:44vw;}
+    .level-badge{font-size:14px;}
+    .hud-stat{font-size:13px;}
+    .hud-combo{font-size:17px;}
+    #hudPack{font-size:11px !important;line-height:1.35;}
   }
 </style>
 </head>
@@ -1350,7 +1355,7 @@
     _drawFloatingTexts(ctx, engine) {
       ctx.textAlign = 'center';
       for (const ft of engine.floatingTexts) {
-        const a = Math.max(0, ft.life / ft.maxLife);
+        const a = Math.max(0, ft.life / ft.maxLife) * (ft.alpha != null ? ft.alpha : 1);
         ctx.globalAlpha = a;
         const size = ft.size || (ft.crit ? 20 : 13);
         ctx.font = `bold ${size}px "Noto Serif TC", serif`;
@@ -1643,6 +1648,15 @@
       global.addEventListener('pointermove', setPointer);
       global.addEventListener('pointerup', () => { this.mouse.down = false; });
       global.addEventListener('pointercancel', () => { this.mouse.down = false; });
+      // Losing focus mid-hold must not leave a movement key stuck on:
+      // the matching keyup may never arrive.
+      const clearHeldInput = () => { this.keys = {}; this.mouse.down = false; };
+      global.addEventListener('blur', clearHeldInput);
+      if (global.document) {
+        global.document.addEventListener('visibilitychange', () => {
+          if (global.document.hidden) clearHeldInput();
+        });
+      }
     }
 
     resetRun(charId) {
@@ -1670,6 +1684,7 @@
       this.pendingLevelUps = 0;
       this.currentChoices = [];
       this.testSpeed = 1;
+      this._trailParticlesThisFrame = true;
       if (this.ui.onTestSpeedChange) this.ui.onTestSpeedChange(this.testSpeed);
       this.shadowWolves = []; // Lv9 群狼妖 shadow wolves, hard cap 6
       this.shadowSpawnTimer = 0; // seconds to next shadow wolf (sim time)
@@ -1748,6 +1763,10 @@
         // HUD still happen once per rAF; audio playback is not sped up.
         for (let step = 0; step < this.testSpeed; step++) {
           if (this.state !== 'playing') break;
+          // Cosmetic trail particles spawn once per rendered frame, not
+          // once per substep, so test speed never multiplies particle
+          // generation. Event bursts (hits/kills/devours) stay sim-timed.
+          this._trailParticlesThisFrame = step === 0;
           this._update(rawDt);
         }
         this.renderer.render(this);
@@ -2207,8 +2226,9 @@
           c.x = u * u * c.fromX + 2 * u * e * c.ctrlX + e * e * mouthX;
           c.y = u * u * c.fromY + 2 * u * e * c.ctrlY + e * e * mouthY;
           c.flyAngle = Math.atan2(c.y - py, c.x - px);
-          // Trail particles along the flight path.
-          this.spawnParticles(c.x, c.y, '#ff5a4d', 2, 26, 0.3);
+          // Trail particles along the flight path (once per frame,
+          // not per test-speed substep).
+          if (this._trailParticlesThisFrame) this.spawnParticles(c.x, c.y, '#ff5a4d', 2, 26, 0.3);
           if (t >= 1) {
             this._finishDevour(c);
             this.corpses.splice(i, 1);
@@ -2251,18 +2271,29 @@
       p.comboTimer = JB.CONFIG.COMBO_WINDOW;
       if (p.combo > p.maxCombo) p.maxCombo = p.combo;
 
+      // Keep at most three +妖力 texts so a dense devour chain stays
+      // readable instead of stacking into one blob over the wolf.
+      const xpTexts = this.floatingTexts.filter((ft) => ft.xpText);
+      if (xpTexts.length >= 3) {
+        this.floatingTexts = this.floatingTexts.filter((ft) => ft !== xpTexts[0]);
+      }
       this.floatingTexts.push({
-        x: p.x + (Math.random() - 0.5) * 22, y: p.y - 34 * p.scale,
+        x: p.x + (Math.random() - 0.5) * 22,
+        y: p.y - 34 * p.scale - (p.combo % 3) * 13,
         text: `+${c.xp % 1 === 0 ? c.xp : c.xp.toFixed(1)} 妖力`,
-        color: '#ff9a8a', size: 15, life: 0.7, maxLife: 0.7,
+        color: '#ff9a8a', size: 15, alpha: 0.9, xpText: true, life: 0.7, maxLife: 0.7,
       });
       if (p.combo >= JB.CONFIG.COMBO_THRESHOLD) {
         p.bloodBoilTimer = JB.CONFIG.BLOOD_BOIL_DURATION;
         if (p.combo === JB.CONFIG.COMBO_THRESHOLD || p.combo % 5 === 0) {
+          // Small, translucent, single instance: the HUD combo counter
+          // is the main prompt, this must not cover the wolf, enemies
+          // or crystals, and milestones replace instead of stacking.
+          this.floatingTexts = this.floatingTexts.filter((ft) => !ft.comboText);
           this.floatingTexts.push({
             x: p.x, y: p.y - 58 * p.scale,
             text: p.combo === JB.CONFIG.BLOOD_BOIL_COMBO ? '連食 x10 · 血沸' : `連食 x${p.combo}`,
-            color: '#ff4242', crit: true, size: 24,
+            color: '#ff4242', crit: true, size: 17, alpha: 0.85, comboText: true,
             life: 0.95, maxLife: 0.95,
           });
         }
@@ -2369,7 +2400,7 @@
         pr.life -= dt;
         pr.x += pr.vx * dt;
         pr.y += pr.vy * dt;
-        this.spawnParticles(pr.x, pr.y, pr.color, 1, 12, 0.18);
+        if (this._trailParticlesThisFrame) this.spawnParticles(pr.x, pr.y, pr.color, 1, 12, 0.18);
         if (!pr.hitSet) pr.hitSet = new Set();
         const near = this.queryEnemiesInRadius(pr.x, pr.y, pr.radius + 20);
         for (const e of near) {
@@ -2617,7 +2648,12 @@
         btn.innerHTML = '<span class="key-badge">' + (idx + 1) + '</span>' +
           '<span class="card-name">' + c.name + '</span>' +
           '<span class="card-desc">' + c.desc + '</span>';
-        btn.addEventListener('click', function () { engine.pickLevelUpCard(idx); });
+        btn.addEventListener('click', function (ev) {
+          engine.pickLevelUpCard(idx);
+          // Hand keyboard focus straight back to the game so WASD moves
+          // immediately and Space/Enter cannot re-trigger the card.
+          if (ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+        });
         row.appendChild(btn);
       });
     },
@@ -2638,10 +2674,16 @@
   window.addEventListener('resize', handleResize);
   handleResize();
 
-  document.getElementById('btnStart').addEventListener('click', function () { engine.startRun('wolf'); });
-  document.getElementById('btnRetry').addEventListener('click', function () { engine.startRun('wolf'); });
-  document.getElementById('btnResume').addEventListener('click', function () { engine.togglePause(); });
-  document.getElementById('btnRestart').addEventListener('click', function () { engine.startRun('wolf'); });
+  function wireButton(id, fn) {
+    document.getElementById(id).addEventListener('click', function (ev) {
+      fn();
+      if (ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+    });
+  }
+  wireButton('btnStart', function () { engine.startRun('wolf'); });
+  wireButton('btnRetry', function () { engine.startRun('wolf'); });
+  wireButton('btnResume', function () { engine.togglePause(); });
+  wireButton('btnRestart', function () { engine.startRun('wolf'); });
 
   if (engine.autoPilot) engine.startRun('wolf');
 })();
