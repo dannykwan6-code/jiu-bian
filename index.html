@@ -1410,7 +1410,391 @@
       ctx.restore();
     }
 
+    // ---- Procedural manga transitions (Canvas only, no image assets) ----
+    // Three segments x three panels, black-and-white thick-line silhouettes
+    // with a little blood red. Panels reveal one by one over 7.5s; the
+    // engine state machine owns timing/skipping, this only draws.
+    _comicData(id) {
+      const data = {
+        opening: { title: '九變 · 開局', captions: ['血月之下，幼狼出世。', '族長預言：此子可化形為人。', '第一次吞噬，妖力入體。'] },
+        lv9: { title: '四變：群狼妖', captions: ['三首妖狼仰天長嘯。', '血霧之中，狼群分裂而出。', '森林陷入混亂。'] },
+        lv10: { title: '五變：化形為人', captions: ['狼群齊聚，迎接天劫。', '群狼合而為一。', '化形為人，五變功成。'] },
+      };
+      return data[id] || data.opening;
+    }
+
+    _inkWolf(ctx, x, y, s, heads, flip) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale((flip ? -1 : 1) * s, s);
+      ctx.fillStyle = '#121212';
+      // Body, tail, legs (head(s) drawn separately so multi-head forms fan out).
+      ctx.beginPath();
+      const body = [[0.58, 0.02], [0.38, -0.46], [-0.42, -0.44], [-0.66, -0.36],
+        [-1.14, -0.64], [-0.8, -0.1], [-0.74, 0.1], [-0.8, 0.64], [-0.58, 0.64],
+        [-0.46, 0.18], [-0.02, 0.16], [0.26, 0.64], [0.48, 0.64], [0.5, 0.06]];
+      body.forEach((pt, i) => { if (i === 0) ctx.moveTo(pt[0], pt[1]); else ctx.lineTo(pt[0], pt[1]); });
+      ctx.closePath(); ctx.fill();
+      const angles = heads >= 3 ? [-0.85, 0, 0.85] : (heads === 2 ? [-0.45, 0.45] : [0]);
+      for (const a of angles) {
+        ctx.save();
+        ctx.translate(0.32, -0.34 + a * 0.22);
+        ctx.rotate(a);
+        ctx.fillStyle = '#121212';
+        ctx.beginPath(); // neck
+        ctx.moveTo(-0.2, 0.32); ctx.lineTo(0.2, 0.18); ctx.lineTo(0.3, -0.14); ctx.lineTo(-0.06, -0.3);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath(); // skull, muzzle, ear
+        const head = [[0.02, 0.24], [0.42, 0.08], [0.68, -0.02], [0.7, -0.13],
+          [0.4, -0.31], [0.3, -0.64], [0.1, -0.35], [-0.14, -0.22]];
+        head.forEach((pt, i) => { if (i === 0) ctx.moveTo(pt[0], pt[1]); else ctx.lineTo(pt[0], pt[1]); });
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#f4efe3'; // fang
+        ctx.beginPath();
+        ctx.moveTo(0.5, 0.02); ctx.lineTo(0.58, 0.18); ctx.lineTo(0.64, -0.01);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#c1121f'; // blood-red eye
+        ctx.beginPath(); ctx.arc(0.42, -0.18, 0.05, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    _inkPine(ctx, x, y, s, lean) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(lean || 0);
+      ctx.fillStyle = '#121212';
+      ctx.fillRect(-s * 0.05, -s * 0.25, s * 0.1, s * 0.25);
+      for (let i = 0; i < 3; i++) {
+        const wdt = s * (0.62 - i * 0.15), top = -s * (0.55 + i * 0.34);
+        ctx.beginPath();
+        ctx.moveTo(0, top - s * 0.34);
+        ctx.lineTo(wdt / 2, top + s * 0.16);
+        ctx.lineTo(-wdt / 2, top + s * 0.16);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _inkMoon(ctx, x, y, r) {
+      ctx.save();
+      ctx.fillStyle = '#fdfaf0';
+      ctx.strokeStyle = '#121212';
+      ctx.lineWidth = Math.max(3, r * 0.09);
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c1121f';
+      ctx.beginPath(); ctx.arc(x + r * 0.42, y - r * 0.3, r * 0.13, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    _inkCrystal(ctx, x, y, s) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#c1121f';
+      ctx.strokeStyle = '#121212';
+      ctx.lineWidth = Math.max(2.5, s * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(0, -s); ctx.lineTo(s * 0.62, -s * 0.15); ctx.lineTo(s * 0.36, s * 0.85);
+      ctx.lineTo(-s * 0.36, s * 0.85); ctx.lineTo(-s * 0.62, -s * 0.15);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fdfaf0';
+      ctx.beginPath(); ctx.arc(0, -s * 0.1, s * 0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    _inkBolt(ctx, x, y, s) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#c1121f';
+      ctx.strokeStyle = '#121212';
+      ctx.lineWidth = Math.max(2, s * 0.05);
+      ctx.beginPath();
+      const bolt = [[0.16, 0], [-0.3, 0.62], [-0.02, 0.62], [-0.24, 1.15],
+        [0.34, 0.42], [0.04, 0.42], [0.42, 0]];
+      bolt.forEach((pt, i) => {
+        if (i === 0) ctx.moveTo(pt[0] * s, pt[1] * s); else ctx.lineTo(pt[0] * s, pt[1] * s);
+      });
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    _inkHuman(ctx, x, y, s) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#121212';
+      ctx.beginPath(); ctx.arc(0, -s * 0.82, s * 0.17, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); // long robe
+      ctx.moveTo(-s * 0.15, -s * 0.6); ctx.lineTo(s * 0.15, -s * 0.6);
+      ctx.lineTo(s * 0.36, s * 0.85); ctx.lineTo(-s * 0.36, s * 0.85);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#121212';
+      ctx.lineWidth = s * 0.11;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.13, -s * 0.44); ctx.lineTo(-s * 0.54, s * 0.06);
+      ctx.moveTo(s * 0.13, -s * 0.44); ctx.lineTo(s * 0.54, s * 0.06);
+      ctx.stroke();
+      ctx.fillStyle = '#c1121f'; // red sash knot
+      ctx.beginPath(); ctx.arc(0, -s * 0.18, s * 0.07, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    _comicScene(ctx, id, idx, x, y, pw, ph, t) {
+      const cx = x + pw / 2, ground = y + ph * 0.86;
+      const u = Math.min(pw, ph); // scene unit
+      const ease = 1 - Math.pow(1 - Math.min(1, t), 3);
+      // Paper, halftone sky dots, ink ground hill.
+      const grad = ctx.createLinearGradient(x, y, x, y + ph);
+      grad.addColorStop(0, '#f6f1e4'); grad.addColorStop(1, '#d8d0bc');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, pw, ph);
+      ctx.fillStyle = 'rgba(18,18,18,0.35)';
+      for (let gx = 0; gx < 9; gx++) {
+        for (let gy = 0; gy < 4; gy++) {
+          ctx.beginPath();
+          ctx.arc(x + pw * (0.06 + gx * 0.11), y + ph * (0.07 + gy * 0.09), Math.max(1.2, u * 0.008), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.fillStyle = '#121212';
+      ctx.beginPath();
+      ctx.moveTo(x, ground);
+      ctx.quadraticCurveTo(cx, ground - ph * 0.14, x + pw, ground - ph * 0.04);
+      ctx.lineTo(x + pw, y + ph); ctx.lineTo(x, y + ph);
+      ctx.closePath(); ctx.fill();
+      // Speed lines.
+      ctx.strokeStyle = 'rgba(18,18,18,0.55)';
+      ctx.lineWidth = Math.max(2, u * 0.012);
+      for (let i = 0; i < 5; i++) {
+        const ly = y + ph * (0.16 + i * 0.13);
+        ctx.beginPath();
+        ctx.moveTo(x + pw * 0.04, ly);
+        ctx.lineTo(x + pw * (0.2 + (i % 3) * 0.07), ly);
+        ctx.stroke();
+      }
+
+      if (id === 'opening' && idx === 0) {
+        this._inkMoon(ctx, x + pw * 0.74, y + ph * 0.26, u * 0.17);
+        this._inkPine(ctx, x + pw * 0.14, ground, u * 0.42, -0.04);
+        this._inkPine(ctx, x + pw * 0.9, ground, u * 0.36, 0.05);
+        // Adult silhouettes flanking the newborn pup.
+        this._inkWolf(ctx, x + pw * 0.24, ground - u * 0.16, u * 0.17, 1, false);
+        this._inkWolf(ctx, x + pw * 0.78, ground - u * 0.16, u * 0.17, 1, true);
+        this._inkWolf(ctx, cx, ground - u * 0.07 - ease * u * 0.02, u * 0.11, 1, false);
+      } else if (id === 'opening' && idx === 1) {
+        this._inkMoon(ctx, x + pw * 0.82, y + ph * 0.2, u * 0.12);
+        // Elder clan leader, large, facing the small pup.
+        this._inkWolf(ctx, x + pw * 0.34, ground - u * 0.24, u * 0.27, 1, false);
+        this._inkWolf(ctx, x + pw * 0.8, ground - u * 0.07, u * 0.1, 1, true);
+        // Prophecy rays from the elder toward the pup.
+        ctx.strokeStyle = '#c1121f';
+        ctx.lineWidth = Math.max(2.5, u * 0.014);
+        for (let i = -1; i <= 1; i++) {
+          ctx.beginPath();
+          ctx.moveTo(x + pw * 0.58, y + ph * (0.38 + i * 0.09));
+          ctx.lineTo(x + pw * (0.68 + ease * 0.05), y + ph * (0.42 + i * 0.13));
+          ctx.stroke();
+        }
+      } else if (id === 'opening' && idx === 2) {
+        this._inkPine(ctx, x + pw * 0.12, ground, u * 0.4, 0.03);
+        const pulse = 1 + Math.sin(t * Math.PI * 4) * 0.08;
+        this._inkCrystal(ctx, x + pw * 0.72, y + ph * 0.52, u * 0.13 * pulse);
+        // Pup lunging at the blood-meat crystal.
+        ctx.save();
+        ctx.translate(x + pw * (0.34 + ease * 0.1), ground - u * 0.14);
+        ctx.rotate(-0.16);
+        this._inkWolf(ctx, 0, 0, u * 0.19, 1, false);
+        ctx.restore();
+        ctx.strokeStyle = '#c1121f';
+        ctx.lineWidth = Math.max(2.5, u * 0.014);
+        ctx.beginPath();
+        ctx.moveTo(x + pw * 0.56, y + ph * 0.46);
+        ctx.lineTo(x + pw * 0.64, y + ph * 0.5);
+        ctx.stroke();
+      } else if (id === 'lv9' && idx === 0) {
+        this._inkMoon(ctx, cx, y + ph * 0.24, u * 0.19);
+        this._inkPine(ctx, x + pw * 0.13, ground, u * 0.44, -0.05);
+        this._inkPine(ctx, x + pw * 0.88, ground, u * 0.44, 0.05);
+        this._inkWolf(ctx, cx, ground - u * 0.2, u * 0.26, 3, false);
+      } else if (id === 'lv9' && idx === 1) {
+        this._inkWolf(ctx, cx, ground - u * 0.18, u * 0.23, 3, false);
+        // Shadow wolves bursting outward from the three-headed body.
+        for (let i = 0; i < 5; i++) {
+          const a = Math.PI * (0.08 + i * 0.21);
+          const d = u * (0.18 + ease * 0.3);
+          const wx = cx + Math.cos(a) * d * 1.02;
+          const wy = ground - u * 0.2 - Math.sin(a) * d * 0.75;
+          ctx.save();
+          ctx.globalAlpha = 0.35 + ease * 0.65;
+          this._inkWolf(ctx, wx, wy, u * 0.11, 1, Math.cos(a) < 0);
+          ctx.restore();
+          ctx.strokeStyle = '#c1121f';
+          ctx.lineWidth = Math.max(2, u * 0.01);
+          ctx.beginPath();
+          ctx.moveTo(cx, ground - u * 0.24);
+          ctx.lineTo(wx, wy);
+          ctx.stroke();
+        }
+      } else if (id === 'lv9' && idx === 2) {
+        // Bent trees, fleeing birds, pack silhouettes, red eyes in the dark.
+        this._inkPine(ctx, x + pw * 0.14, ground, u * 0.46, -0.16);
+        this._inkPine(ctx, x + pw * 0.86, ground, u * 0.46, 0.16);
+        this._inkPine(ctx, x + pw * 0.52, ground, u * 0.34, 0.1);
+        ctx.strokeStyle = '#121212';
+        ctx.lineWidth = Math.max(2, u * 0.012);
+        for (let i = 0; i < 4; i++) {
+          const bx = x + pw * (0.24 + i * 0.17) + ease * u * 0.05;
+          const by = y + ph * (0.16 + (i % 2) * 0.07);
+          ctx.beginPath();
+          ctx.arc(bx - u * 0.035, by, u * 0.035, Math.PI * 1.15, Math.PI * 1.95);
+          ctx.arc(bx + u * 0.035, by, u * 0.035, Math.PI * 1.05, Math.PI * 1.85);
+          ctx.stroke();
+        }
+        this._inkWolf(ctx, x + pw * 0.3, ground - u * 0.12, u * 0.15, 1, false);
+        this._inkWolf(ctx, x + pw * 0.68, ground - u * 0.1, u * 0.13, 1, true);
+        this._inkWolf(ctx, cx, ground - u * 0.2, u * 0.17, 3, false);
+        ctx.fillStyle = '#c1121f';
+        [[0.1, 0.52], [0.92, 0.48], [0.44, 0.4]].forEach((pt) => {
+          ctx.beginPath(); ctx.arc(x + pw * pt[0], y + ph * pt[1], Math.max(2.5, u * 0.014), 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x + pw * pt[0] + u * 0.045, y + ph * pt[1], Math.max(2.5, u * 0.014), 0, Math.PI * 2); ctx.fill();
+        });
+      } else if (id === 'lv10' && idx === 0) {
+        // Storm clouds and red tribulation lightning over the pack.
+        ctx.fillStyle = '#121212';
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.ellipse(x + pw * (0.18 + i * 0.22), y + ph * 0.14, u * 0.17, u * 0.09, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const flicker = 0.55 + 0.45 * Math.abs(Math.sin(t * Math.PI * 3));
+        ctx.save(); ctx.globalAlpha = flicker;
+        this._inkBolt(ctx, x + pw * 0.34, y + ph * 0.18, u * 0.34);
+        this._inkBolt(ctx, x + pw * 0.66, y + ph * 0.16, u * 0.28);
+        ctx.restore();
+        this._inkWolf(ctx, cx, ground - u * 0.17, u * 0.2, 3, false);
+        this._inkWolf(ctx, x + pw * 0.2, ground - u * 0.1, u * 0.12, 1, false);
+        this._inkWolf(ctx, x + pw * 0.82, ground - u * 0.1, u * 0.12, 1, true);
+      } else if (id === 'lv10' && idx === 1) {
+        // Pack spiralling into one vortex.
+        const vx = cx, vy = y + ph * 0.48;
+        for (let ring = 0; ring < 3; ring++) {
+          ctx.strokeStyle = ring === 1 ? '#c1121f' : '#121212';
+          ctx.lineWidth = Math.max(3, u * 0.02);
+          ctx.beginPath();
+          ctx.arc(vx, vy, u * (0.13 + ring * 0.11), t * 2.4 + ring, t * 2.4 + ring + Math.PI * 1.45);
+          ctx.stroke();
+        }
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2 + t * 1.8;
+          const d = u * (0.36 - ease * 0.13);
+          ctx.save();
+          ctx.translate(vx + Math.cos(a) * d, vy + Math.sin(a) * d * 0.82);
+          ctx.rotate(a + Math.PI / 2);
+          this._inkWolf(ctx, 0, 0, u * 0.1, 1, false);
+          ctx.restore();
+        }
+        ctx.fillStyle = '#c1121f';
+        ctx.beginPath(); ctx.arc(vx, vy, u * 0.055, 0, Math.PI * 2); ctx.fill();
+      } else if (id === 'lv10' && idx === 2) {
+        this._inkMoon(ctx, x + pw * 0.8, y + ph * 0.22, u * 0.14);
+        // Dawn rays behind the human form; wolf shadow at the feet.
+        ctx.strokeStyle = 'rgba(193,18,31,0.75)';
+        ctx.lineWidth = Math.max(2.5, u * 0.014);
+        for (let i = 0; i < 7; i++) {
+          const a = Math.PI * (1.08 + i * 0.14);
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * u * 0.3, y + ph * 0.46 + Math.sin(a) * u * 0.3);
+          ctx.lineTo(cx + Math.cos(a) * u * (0.42 + ease * 0.06), y + ph * 0.46 + Math.sin(a) * u * (0.42 + ease * 0.06));
+          ctx.stroke();
+        }
+        ctx.save(); ctx.globalAlpha = 0.4;
+        this._inkWolf(ctx, cx - u * 0.05, ground - u * 0.05, u * 0.2, 1, false);
+        ctx.restore();
+        this._inkHuman(ctx, cx, ground - u * 0.3 - ease * u * 0.03, u * 0.34);
+      }
+    }
+
+    _drawComic(ctx, w, h, engine) {
+      const comic = engine.comic;
+      const data = this._comicData(comic.id);
+      const perPanel = comic.duration / 3;
+      const shown = Math.min(3, Math.floor(comic.t / perPanel) + 1);
+      ctx.save();
+      ctx.fillStyle = '#070707';
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f4efe3';
+      ctx.font = '900 ' + Math.min(30, Math.max(20, w * 0.045)) + 'px "Noto Serif TC", serif';
+      ctx.fillText(data.title, w / 2, 42);
+
+      const margin = Math.max(14, Math.min(36, Math.min(w, h) * 0.04));
+      const gap = 14;
+      const top = 58, bottom = h - 44;
+      const availW = w - margin * 2, availH = bottom - top;
+      const landscape = w >= h && w >= 700;
+      let pw, ph;
+      if (landscape) {
+        pw = (availW - gap * 2) / 3;
+        ph = Math.min(availH, pw * 1.3);
+      } else {
+        ph = (availH - gap * 2) / 3;
+        pw = Math.min(availW, ph * 1.55);
+      }
+      const startX = (w - (landscape ? pw * 3 + gap * 2 : pw)) / 2;
+      const startY = top + (availH - (landscape ? ph : ph * 3 + gap * 2)) / 2;
+      const captionH = Math.max(34, Math.min(46, ph * 0.16));
+
+      for (let i = 0; i < 3; i++) {
+        const px = landscape ? startX + i * (pw + gap) : startX;
+        const py = landscape ? startY : startY + i * (ph + gap);
+        if (i >= shown) {
+          ctx.fillStyle = '#141414';
+          ctx.fillRect(px, py, pw, ph);
+          ctx.strokeStyle = '#333333';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(px, py, pw, ph);
+          continue;
+        }
+        const localT = i === shown - 1
+          ? Math.min(1, (comic.t - i * perPanel) / perPanel) : 1;
+        const enter = Math.min(1, localT / 0.18);
+        ctx.save();
+        ctx.globalAlpha = enter;
+        ctx.translate(0, (1 - enter) * 14);
+        ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
+        this._comicScene(ctx, comic.id, i, px, py, pw, ph - captionH, localT);
+        // Caption bar: one narration sentence per panel.
+        ctx.fillStyle = '#121212';
+        ctx.fillRect(px, py + ph - captionH, pw, captionH);
+        ctx.fillStyle = '#f4efe3';
+        ctx.font = 'bold ' + Math.min(19, Math.max(13, pw * 0.052)) + 'px "Noto Serif TC", serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(data.captions[i], px + pw / 2, py + ph - captionH / 2 + 1);
+        ctx.textBaseline = 'alphabetic';
+        ctx.restore();
+        ctx.strokeStyle = '#f4efe3';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(px, py, pw, ph);
+        ctx.strokeStyle = '#121212';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 4, py + 4, pw - 8, ph - 8);
+        if (i === shown - 1) { // red corner mark on the current panel
+          ctx.fillStyle = '#c1121f';
+          ctx.beginPath();
+          ctx.moveTo(px, py); ctx.lineTo(px + 26, py); ctx.lineTo(px, py + 26);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = '#9a8f80';
+      ctx.font = '14px "Noto Serif TC", serif';
+      ctx.fillText('按任意鍵或點擊跳過', w / 2, h - 18);
+      ctx.restore();
+    }
+
     _drawScreenOverlays(ctx, w, h, engine) {
+      if (engine.comic) { this._drawComic(ctx, w, h, engine); return; }
       if (engine.humanFlashTimer > 0) {
         const a = Math.min(1, engine.humanFlashTimer / 1.2);
         ctx.save();
@@ -1573,7 +1957,9 @@
       this.audio = new JB.AudioManager();
       this.grid = new SpatialGrid(120);
 
-      this.state = 'menu'; // menu | playing | paused | levelup | defeat | victory
+      this.state = 'menu'; // menu | comic | playing | paused | levelup | defeat | victory
+      this.comic = null; // active manga transition {id, t, duration, next}
+      this._openingPlayed = false; // opening comic: first start-screen entry only
       const defaultId = JB.CHARACTERS[0].id;
       this.selectedCharId = defaultId;
       this.charDef = JB.getCharacter(defaultId);
@@ -1597,6 +1983,17 @@
     _bindInput() {
       global.addEventListener('keydown', (e) => {
         const k = e.key.toLowerCase();
+        // Manga transition: any key (incl. Esc and F1-F4) skips, without
+        // changing test speed. Key repeats from a held movement key must
+        // not instantly skip a transition that just started.
+        if (this.state === 'comic') {
+          e.preventDefault();
+          if (!e.repeat) {
+            this.audio.unlock();
+            this._finishComic();
+          }
+          return;
+        }
         // Dev test speed: F1=1x F2=2x F3=3x F4=4x. Handled before every
         // state branch so it never collides with 1/2/3 level-up picks and
         // works in menu/playing/paused/levelup/defeat/victory alike.
@@ -1619,7 +2016,13 @@
           if (k === '1' || k === '2' || k === '3') this.pickLevelUpCard(parseInt(k, 10) - 1);
           return;
         }
-        if (this.state === 'menu' || this.state === 'defeat' || this.state === 'victory') {
+        if (this.state === 'menu') {
+          // First entry from the start screen plays the opening comic.
+          if (e.key === 'Enter' || k === ' ' || k === 'r') this.startRun(this.selectedCharId, { opening: true });
+          return;
+        }
+        if (this.state === 'defeat' || this.state === 'victory') {
+          // Restart never replays the opening comic.
           if (e.key === 'Enter' || k === ' ' || k === 'r') this.startRun(this.selectedCharId);
           return;
         }
@@ -1640,6 +2043,8 @@
       };
       this.canvas.addEventListener('pointerdown', (e) => {
         this.audio.unlock();
+        // Click / tap also skips a manga transition.
+        if (this.state === 'comic') { this._finishComic(); return; }
         // Touch devices have no Enter key: tap the victory screen to restart.
         if (this.state === 'victory') { this.startRun(this.selectedCharId); return; }
         this.mouse.down = true;
@@ -1692,6 +2097,11 @@
       this.packBattleTime = 0; // seconds of Lv9 pack battle fought
       this.packActive = false;
       this.humanFlashTimer = 0; // Lv10 full-screen light effect
+      // Manga transitions: no timer/flag survives a restart. The opening
+      // "already played" flag lives outside resetRun on purpose.
+      this.comic = null;
+      this._lv9ComicPlayed = false;
+      this._lv10ComicPlayed = false;
 
       this.player = {
         x: 0, y: 0, vx: 0, vy: 0, angle: 0, radius: 17,
@@ -1706,7 +2116,7 @@
       this.charDef.initState(this.player);
     }
 
-    startRun(charId) {
+    startRun(charId, opts) {
       this.resetRun(charId);
       this.state = 'playing';
       this.audio.unlock();
@@ -1719,11 +2129,49 @@
         const d = 310 + (i % 3) * 55;
         this._spawnEnemyOutsideView(type, { x: Math.cos(a) * d, y: Math.sin(a) * d });
       });
+      // Opening comic only on the first entry from the start screen;
+      // Enter/R/button restarts go straight into the game.
+      if (opts && opts.opening && !this._openingPlayed) {
+        this._openingPlayed = true;
+        this._startComic('opening', 'playing');
+      }
       if (!this._rafId) {
         this._lastTs = performance.now();
         this._rafId = requestAnimationFrame((ts) => this._loop(ts));
       }
       if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+    }
+
+    // Manga transition state machine, driven by the existing rAF loop.
+    // Simulation is fully paused while state === 'comic': pack battle
+    // time, shadow-wolf spawn timing and every other sim timer only
+    // advance in _update, which the loop does not call during a comic.
+    // Duration is real time (rawDt once per frame), so F1-F4 test speed
+    // never speeds a transition up.
+    _startComic(id, next) {
+      this.comic = { id, t: 0, duration: 7.5, next };
+      this.state = 'comic';
+      this.keys = {};
+      this.mouse.down = false;
+      if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+    }
+
+    _finishComic() {
+      if (!this.comic) return;
+      const next = this.comic.next;
+      this.comic = null;
+      this.keys = {};
+      this.mouse.down = false;
+      this.transformFreezeTimer = 0;
+      this._lastTs = performance.now();
+      if (next === 'victory') {
+        this._triggerVictory();
+      } else if (next === 'levelup' && this.pendingLevelUps > 0) {
+        this._openNextLevelUp();
+      } else {
+        this.state = 'playing';
+        if (this.ui.onStateChange) this.ui.onStateChange(this.state);
+      }
     }
 
     togglePause() {
@@ -1738,6 +2186,9 @@
     }
 
     returnToMenu() {
+      this.comic = null;
+      this.keys = {};
+      this.mouse.down = false;
       this.state = 'menu';
       this.audio.stopMusic();
       if (this.ui.onStateChange) this.ui.onStateChange(this.state);
@@ -1771,6 +2222,13 @@
         }
         this.renderer.render(this);
         if (this.ui.onHudUpdate) this.ui.onHudUpdate(this);
+      } else if (this.state === 'comic' && this.comic) {
+        // Real-time advance once per rAF; rawDt is capped at 0.05s, so
+        // returning from a hidden/blurred tab cannot jump the comic.
+        this.comic.t += rawDt;
+        if (this.comic.t >= this.comic.duration) this._finishComic();
+        this.renderer.render(this);
+        if (this.state === 'playing' && this.ui.onHudUpdate) this.ui.onHudUpdate(this);
       } else if (this.state === 'paused' || this.state === 'levelup' || this.state === 'defeat' || this.state === 'victory') {
         if (this.transformBannerTimer > 0) this.transformBannerTimer = Math.max(0, this.transformBannerTimer - rawDt);
         // Let the victory ring/particles finish over the frozen scene.
@@ -1797,11 +2255,21 @@
         this._updateCamera(rawDt);
         if (this.transformFreezeTimer <= 0 && this.state === 'playing') {
           // Lv10 化形為人: no choice modal; the freeze + banner + light
-          // effect play out, then the victory settlement. Lv9 and below
-          // open the choice modal as usual.
+          // effect play out, then the Lv10 comic, then the victory
+          // settlement. Lv9 plays its pack comic before the choice modal
+          // (pendingLevelUps is left untouched, so the modal opens exactly
+          // once afterwards). Other levels open the choice modal as usual.
           if (this.player.level >= JB.LEVELS.length) {
-            this.pendingLevelUps = 0;
-            this._triggerVictory();
+            if (!this._lv10ComicPlayed) {
+              this._lv10ComicPlayed = true;
+              this._startComic('lv10', 'victory');
+            } else {
+              this.pendingLevelUps = 0;
+              this._triggerVictory();
+            }
+          } else if (this.player.level === 9 && !this._lv9ComicPlayed) {
+            this._lv9ComicPlayed = true;
+            this._startComic('lv9', 'levelup');
           } else if (this.pendingLevelUps > 0) this._openNextLevelUp();
         }
         return;
@@ -2551,6 +3019,10 @@
         packBattleTime: Math.round(this.packBattleTime * 10) / 10,
         victoryCountdown: Math.round(Math.max(0, 30 - this.packBattleTime) * 10) / 10,
         testSpeed: this.testSpeed,
+        comic: this.comic ? this.comic.id : null,
+        comicPanel: this.comic ? Math.min(3, Math.floor(this.comic.t / (this.comic.duration / 3)) + 1) : 0,
+        comicT: this.comic ? Math.round(this.comic.t * 10) / 10 : 0,
+        openingPlayed: this._openingPlayed,
         headTimers: p.charState.headTimers.map((t) => Math.round(t * 100) / 100),
         headFireLog: p.charState.headFireLog.slice(),
         evolveLog: this.evolveLog.slice(),
@@ -2595,6 +3067,7 @@
     onStateChange: function (state) {
       hideAll();
       if (state === 'menu') { els.hud.classList.add('hidden'); els.start.classList.remove('hidden'); }
+      else if (state === 'comic') { els.hud.classList.add('hidden'); }
       else if (state === 'playing') { els.hud.classList.remove('hidden'); }
       else if (state === 'paused') { els.hud.classList.remove('hidden'); els.pause.classList.remove('hidden'); }
       else if (state === 'victory') { els.hud.classList.add('hidden'); }
@@ -2680,7 +3153,7 @@
       if (ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
     });
   }
-  wireButton('btnStart', function () { engine.startRun('wolf'); });
+  wireButton('btnStart', function () { engine.startRun('wolf', { opening: true }); });
   wireButton('btnRetry', function () { engine.startRun('wolf'); });
   wireButton('btnResume', function () { engine.togglePause(); });
   wireButton('btnRestart', function () { engine.startRun('wolf'); });
