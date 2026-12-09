@@ -1435,10 +1435,12 @@
       // Readability pass: Lv1-5 drawn ~1.65x larger than art-v2 main so
       // head/body/limbs/tail read at normal 1280x1100 camera (visual
       // only; hitbox/devour/values untouched). Lv6+ size unchanged.
-      // Objectification Lv2-5: same character object grows each level
-      // (draw radius monotonic, never shrinks; visual only).
+      // Objectification Lv2-8: same character object grows each level
+      // (draw radius monotonic, never shrinks; visual only). Lv6-8
+      // multipliers ease because LEVELS.scale itself grows ~9%/level:
+      // r still rises Lv5 82 -> Lv6 86 -> Lv7 90 -> Lv8 94 (at scale).
       const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse
-        * (level <= 5 ? [3.0, 3.06, 3.14, 3.3, 3.42][level - 1] : 1);
+        * (level <= 8 ? [3.0, 3.06, 3.14, 3.3, 3.42, 3.3, 3.15, 3.02][level - 1] : 1);
       const mod = JB.modulesForLevel(level);
       const gNode = JB.growthNode(level, p.xp);
       const t = engine.time;
@@ -1467,8 +1469,8 @@
       // Anchor silhouette params: cub short/round/big-head, blood wolf
       // elongated 1.35x leaning forward, multi-head wide shoulders.
       const cub = level <= 3;
-      const shape = level <= 5
-        ? { len: [1.02, 1.07, 1.12, 1.4, 1.45][level - 1], wid: 0.54, headX: 0.78, headR: 0.46, muzzle: 1.42, ear: 1.0, tail: 0.95 }
+      const shape = level <= 8
+        ? { len: [1.02, 1.07, 1.12, 1.4, 1.45, 1.5, 1.54, 1.6][level - 1], wid: 0.54, headX: 0.78, headR: 0.46, muzzle: 1.42, ear: 1.0, tail: 0.95 }
         : { len: 1.02, wid: 0.72, headX: 0.72, headR: 0.46, muzzle: 1.56, ear: 0.95, tail: 1.0 };
       const speed = Math.hypot(p.vx, p.vy);
       const moving = Math.min(1, speed / 170);
@@ -1477,9 +1479,9 @@
       const fireAge = t - Math.max(...(cs.headLastFireAt || [-10]));
       const fireK = fireAge < 0.28 ? 1 - fireAge / 0.28 : 0;
 
-      // Ground shadow. Art v2 phase 1: Lv1-5 layered contact shadow
-      // (soft ambient + darker core + paw contact), Lv6+ unchanged.
-      if (level <= 5) {
+      // Ground shadow: Lv1-8 object layered contact shadow (soft
+      // ambient + darker core + paw contact), Lv9+ unchanged.
+      if (level <= 8) {
         const shSquash = 1 - 0.06 * moving;
         ctx.save();
         ctx.fillStyle = 'rgba(0,0,0,0.34)';
@@ -1537,9 +1539,9 @@
       }
 
       // Soft aura halo (local, low alpha: never covers enemies/crystals).
-      const haloR = r * (level <= 5 ? 1.45 : 1.8);
+      const haloR = r * (level <= 8 ? 1.45 : 1.8);
       const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, haloR);
-      halo.addColorStop(0, `rgba(${look.aura}, ${level <= 5 ? (cub ? 0.12 : 0.2) : (cub ? 0.16 : 0.28)})`);
+      halo.addColorStop(0, `rgba(${look.aura}, ${level <= 8 ? (cub ? 0.12 : 0.2) : 0.28})`);
       halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo;
       ctx.beginPath(); ctx.arc(0, 0, haloR, 0, Math.PI * 2); ctx.fill();
@@ -1547,7 +1549,7 @@
       // Growth-node overlays (visual only, local radius cap ~2.1r).
       if (level <= 8 && gNode >= 1) {
         ctx.save();
-        ctx.strokeStyle = accentCol; ctx.shadowColor = accentCol; ctx.shadowBlur = 7;
+        ctx.strokeStyle = accentCol; if (level <= 5) { ctx.shadowColor = accentCol; ctx.shadowBlur = 7; }
         ctx.lineWidth = 2.6; ctx.lineCap = 'round';
         for (let k = 0; k < 4; k++) {
           const a = t * 0.9 + k * (Math.PI / 2) + 0.4;
@@ -1560,7 +1562,7 @@
       }
       if (level <= 8 && gNode >= 2) {
         ctx.save();
-        ctx.fillStyle = accentCol; ctx.shadowColor = accentCol; ctx.shadowBlur = 8;
+        ctx.fillStyle = accentCol; if (level <= 5) { ctx.shadowColor = accentCol; ctx.shadowBlur = 8; }
         for (let k = 0; k < 3; k++) {
           const a = t * 2.2 + k * (Math.PI * 2 / 3);
           ctx.beginPath();
@@ -1637,8 +1639,10 @@
         ctx.restore();
       }
 
-      // ---- z2 module: 王變 halo/crown behind body (Lv8+, local) ----
-      if (mod.wang && level <= 9) {
+      // ---- z2 module: 王變 halo/crown behind body (Lv9 path; Lv8
+      // king ring is drawn inside the object rig, attached to the
+      // centre head at body scale) ----
+      if (mod.wang && level === 9) {
         ctx.save();
         ctx.strokeStyle = PAL.gold; ctx.globalAlpha = 0.38; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 1.72, 0, Math.PI * 2); ctx.stroke();
@@ -1658,9 +1662,10 @@
         ctx.restore();
       }
 
-      // ---- z2 module: 魂變 Lv7 transient head-shadow + roar afterimage
-      // (never a full shadow wolf; Lv8-9 small soul flames) ----
-      if (mod.hun && level >= 7 && level <= 9) {
+      // ---- z2 module: 魂變 (Lv9 path unchanged; Lv7-8 soul head-
+      // shadows/flames are drawn inside the object rig, attached to
+      // the heads/necks, never a full shadow wolf) ----
+      if (mod.hun && level === 9) {
         ctx.save();
         if (level === 7) {
           // Two translucent head shadows trailing the real heads.
@@ -1706,8 +1711,14 @@
         ctx.restore();
       }
 
-      if (level <= 5) {
-        // ---- 主角物件化: Lv1-5 same wolf as a 2D character object ----
+      if (level <= 8) {
+        // ---- 主角物件化: Lv1-8 same wolf as a 2D character object ----
+        // Lv6 雙首妖狼: second complete head on its own muscular neck
+        // from the same chest/shoulders; Lv7 魂變: stronger shoulders/
+        // necks + soul flames/head-shadows only (no shadow wolf);
+        // Lv8 三首妖狼: third complete head, left/centre/right clear
+        // at normal camera. Each head lunges/aims/blinks on its own
+        // headLastFireAt/target (existing independent head system).
         // Lv1 baseline accepted, not redone: Lv2 牙變 (longer muzzle,
         // visible fangs/claws), Lv3 脊變 (spine spikes, stronger back/
         // tail root), Lv4 噬月血狼 (longer/thicker/forward body,
@@ -1727,7 +1738,7 @@
         // with contact shadows + dust. Idle breathing / gallop /
         // attack lunge states. Modules drawn above （氣變 streamers,
         // growth nodes, halo, layered shadow) keep stacking; hurt
-        // flash kept; crystals/projectiles still draw above. Lv6+
+        // flash kept; crystals/projectiles still draw above. Lv9+
         // path untouched. Visual only, no value changes.
         const m = moving;
         const lungeAge = fireAge;
@@ -1752,6 +1763,24 @@
           tailTip: '#5c1a20', tailChev: 'rgba(200,25,25,0.55)', tailChevB: 'rgba(200,25,25,0.35)',
           earInner: 'rgba(200,25,25,0.4)', eye: PAL.blood,
           browCol: 'rgba(11,12,16,0.85)', arcCol: PAL.blood };
+        const DUALFUR = { furLight: '#8a4a52', furMid: '#4a2430', furDark: '#2c1420',
+          furFar: '#1e0e16', shade: 'rgba(0,0,0,0.5)', sheen: '246,232,177',
+          sheenA: 0.45, sheenB: 0.15, chev: 'rgba(31,163,116,0.4)', spineCol: 'rgba(31,163,116,0.4)',
+          tailTip: '#173d2c', tailChev: 'rgba(31,163,116,0.6)', tailChevB: 'rgba(200,25,25,0.4)',
+          earInner: 'rgba(31,163,116,0.45)', eye: PAL.blood,
+          browCol: 'rgba(11,12,16,0.85)', arcCol: PAL.blood };
+        const SOULFUR = { furLight: '#96606a', furMid: '#552c3a', furDark: '#331a26',
+          furFar: '#24121c', shade: 'rgba(0,0,0,0.5)', sheen: '246,232,177',
+          sheenA: 0.5, sheenB: 0.17, chev: 'rgba(31,163,116,0.5)', spineCol: 'rgba(31,163,116,0.5)',
+          tailTip: '#1a4a36', tailChev: 'rgba(31,163,116,0.7)', tailChevB: 'rgba(200,25,25,0.4)',
+          earInner: 'rgba(31,163,116,0.55)', eye: PAL.blood,
+          browCol: 'rgba(11,12,16,0.9)', arcCol: PAL.blood };
+        const KINGFUR = { furLight: '#8a5f7a', furMid: '#4c2c48', furDark: '#301c30',
+          furFar: '#201424', shade: 'rgba(0,0,0,0.52)', sheen: '246,232,177',
+          sheenA: 0.52, sheenB: 0.18, chev: 'rgba(123,63,228,0.5)', spineCol: 'rgba(198,146,43,0.45)',
+          tailTip: '#341a52', tailChev: 'rgba(123,63,228,0.65)', tailChevB: 'rgba(200,25,25,0.4)',
+          earInner: 'rgba(123,63,228,0.5)', eye: PAL.blood,
+          browCol: 'rgba(11,12,16,0.9)', arcCol: PAL.gold };
         const O = [
           { len: 1, wid: 1, headX: 0.88, muzzle: 0.92, fang: 0.09, claw: 0.3,
             ear: 1, skull: 1, tailLen: 1, tailW: 1, ruff: 1, chest: 1, legW: 1,
@@ -1773,6 +1802,18 @@
             ear: 1.2, skull: 1.1, tailLen: 1.28, tailW: 1.34, ruff: 1.36, chest: 1.28,
             legW: 1.28, muscle: 1.42, paw: 1.2, eyeR: 1.22, browW: 2.2, browAng: 0.85,
             spine: 0.27, scar: 1, moon: 0.37, qiFlow: 1, arcR: 1.38, arcW: 0.17, ...BLOODFUR },
+          { len: 1.34, wid: 1.3, headX: 1.08, muzzle: 1.2, fang: 0.28, claw: 0.51,
+            ear: 1.22, skull: 1.1, tailLen: 1.34, tailW: 1.4, ruff: 1.42, chest: 1.34,
+            legW: 1.34, muscle: 1.5, paw: 1.24, eyeR: 1.12, browW: 2.3, browAng: 0.9,
+            spine: 0.3, scar: 1, moon: 0.4, qiFlow: 1.1, arcR: 1.44, arcW: 0.18, ...DUALFUR },
+          { len: 1.38, wid: 1.36, headX: 1.1, muzzle: 1.22, fang: 0.3, claw: 0.53,
+            ear: 1.24, skull: 1.12, tailLen: 1.38, tailW: 1.45, ruff: 1.5, chest: 1.42,
+            legW: 1.4, muscle: 1.58, paw: 1.28, eyeR: 1.15, browW: 2.4, browAng: 0.95,
+            spine: 0.33, scar: 1, moon: 0.43, qiFlow: 1.2, arcR: 1.5, arcW: 0.19, ...SOULFUR },
+          { len: 1.44, wid: 1.42, headX: 1.12, muzzle: 1.24, fang: 0.32, claw: 0.55,
+            ear: 1.26, skull: 1.14, tailLen: 1.42, tailW: 1.5, ruff: 1.56, chest: 1.5,
+            legW: 1.46, muscle: 1.66, paw: 1.32, eyeR: 1.18, browW: 2.5, browAng: 1.0,
+            spine: 0.37, scar: 1, moon: 0.46, qiFlow: 1.3, arcR: 1.56, arcW: 0.2, ...KINGFUR },
         ][level - 1];
         const furLight = hurtFlash ? '#ffffff' : O.furLight;
         const furMid = hurtFlash ? '#ffffff' : O.furMid;
@@ -1814,7 +1855,7 @@
         const squash = Math.sin(stepPh * 2 + 0.6) * 0.028 * m; // footfall
         rig.parts = ['shadow', 'tail', 'farLegs', 'trunk', 'spine', 'moonMark',
           'nearLegs', 'ruff', 'farEar', 'skull', 'muzzle', 'jaw', 'nearEar', 'eyes'];
-        rig.objLevel = level; rig.objLen = O.len; rig.objWid = O.wid;
+        rig.objLevel = level; rig.objLen = O.len; rig.objWid = O.wid; rig.objR = r;
 
         ctx.save();
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -1863,11 +1904,15 @@
           ctx.quadraticCurveTo(x0 - dx * 0.2, y0 - dy * 0.2,
             x0 + nx * w0, y0 + ny * w0);
           ctx.closePath();
-          const tg = ctx.createLinearGradient(x0, y0 - w0, x0, y0 + w0);
-          tg.addColorStop(0, furLight);
-          tg.addColorStop(0.55, k === 2 && !hurtFlash ? O.tailTip : furMid);
-          tg.addColorStop(1, furDark);
-          ctx.fillStyle = tg; ctx.strokeStyle = outline; ctx.lineWidth = 2.4;
+          if (level >= 6) {
+            ctx.fillStyle = k === 2 && !hurtFlash ? O.tailTip : furMid;
+          } else {
+            const tg = ctx.createLinearGradient(x0, y0 - w0, x0, y0 + w0);
+            tg.addColorStop(0, furLight);
+            tg.addColorStop(0.55, k === 2 && !hurtFlash ? O.tailTip : furMid);
+            tg.addColorStop(1, furDark);
+            ctx.fillStyle = tg;
+          } ctx.strokeStyle = outline; ctx.lineWidth = 2.4;
           ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
           // Fur chevron sweeping toward the plume tip.
           ctx.strokeStyle = k === 2 && !hurtFlash
@@ -1974,11 +2019,15 @@
 
         // ---- Part: body trunk (chest wide, waist tucked, hips round)
         const chestW = O.chest * (1 + 0.05 * breatheK * (1 - m));
-        const bodyG = ctx.createLinearGradient(0, -r * 0.55, 0, r * 0.55);
-        bodyG.addColorStop(0, furLight);
-        bodyG.addColorStop(0.5, furMid);
-        bodyG.addColorStop(1, furDark);
-        ctx.fillStyle = bodyG; ctx.strokeStyle = outline; ctx.lineWidth = 3;
+        if (level >= 6) {
+          ctx.fillStyle = furMid;
+        } else {
+          const bodyG = ctx.createLinearGradient(0, -r * 0.55, 0, r * 0.55);
+          bodyG.addColorStop(0, furLight);
+          bodyG.addColorStop(0.5, furMid);
+          bodyG.addColorStop(1, furDark);
+          ctx.fillStyle = bodyG;
+        } ctx.strokeStyle = outline; ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(r * 0.86, 0);
         ctx.quadraticCurveTo(r * 0.72, -r * 0.5 * chestW, r * 0.3, -r * 0.54 * chestW);
@@ -1993,16 +2042,22 @@
         ctx.clip();
         // Shade on the +y flank, sheen toward -y: same light as legs,
         // tail, ears and skull.
-        const sg = ctx.createLinearGradient(0, 0, 0, r * 0.55);
-        sg.addColorStop(0, 'rgba(84,105,124,0)');
-        sg.addColorStop(1, furShade);
-        ctx.fillStyle = sg;
-        ctx.fillRect(-r * 1.05, 0, r * 2.1, r * 0.6);
-        const sheen = ctx.createRadialGradient(r * 0.25, -r * 0.22, r * 0.05, r * 0.1, -r * 0.1, r * 0.95);
-        sheen.addColorStop(0, `rgba(${O.sheen},${O.sheenA * detailA})`);
-        sheen.addColorStop(0.55, `rgba(${O.sheen},${O.sheenB * detailA})`);
-        sheen.addColorStop(1, `rgba(${O.sheen},0)`);
-        ctx.fillStyle = sheen;
+        if (level >= 6) {
+          ctx.fillStyle = 'rgba(0,0,0,0.22)';
+          ctx.fillRect(-r * 1.05, r * 0.18, r * 2.1, r * 0.42);
+          ctx.fillStyle = `rgba(${O.sheen},${0.16 * detailA})`;
+        } else {
+          const sg = ctx.createLinearGradient(0, 0, 0, r * 0.55);
+          sg.addColorStop(0, 'rgba(84,105,124,0)');
+          sg.addColorStop(1, furShade);
+          ctx.fillStyle = sg;
+          ctx.fillRect(-r * 1.05, 0, r * 2.1, r * 0.6);
+          const sheen = ctx.createRadialGradient(r * 0.25, -r * 0.22, r * 0.05, r * 0.1, -r * 0.1, r * 0.95);
+          sheen.addColorStop(0, `rgba(${O.sheen},${O.sheenA * detailA})`);
+          sheen.addColorStop(0.55, `rgba(${O.sheen},${O.sheenB * detailA})`);
+          sheen.addColorStop(1, `rgba(${O.sheen},0)`);
+          ctx.fillStyle = sheen;
+        }
         ctx.beginPath(); ctx.ellipse(0, -r * 0.08, r * 1.0, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
         // Spine line + flank fur chevrons swept backward.
         ctx.strokeStyle = O.spineCol;
@@ -2052,7 +2107,7 @@
         // Paired bone spikes protrude past both flanks so the back
         // silhouette changes in idle and run, not just a top icon.
         if (O.spine > 0) {
-          const nSp = level === 3 ? 4 : 5;
+          const nSp = level === 3 ? 4 : (level >= 6 ? 6 : 5);
           for (let k = 0; k < nSp; k++) {
             const fx = r * (0.52 - k * (1.24 / (nSp - 1)));
             const hgt = O.spine * (1 - Math.abs(k - (nSp - 1) / 2) / nSp * 0.5)
@@ -2088,7 +2143,7 @@
         // ---- Part: 月變 chest crescent (Lv4+, retained) ----
         if (O.moon > 0) {
           ctx.save();
-          ctx.shadowColor = PAL.moon; ctx.shadowBlur = level >= 5 ? 15 : 10;
+          ctx.shadowColor = PAL.moon; ctx.shadowBlur = level >= 6 ? 6 : (level >= 5 ? 15 : 10);
           ctx.fillStyle = hurtFlash ? '#ffffff' : PAL.moon;
           const mR = r * O.moon * 1.18 * (1 + 0.06 * Math.sin(t * 3.4));
           ctx.beginPath(); ctx.arc(r * 0.52, 0, mR, 0, Math.PI * 2); ctx.fill();
@@ -2114,7 +2169,7 @@
         if (O.qiFlow > 0 && !hurtFlash) {
           ctx.save();
           ctx.lineCap = 'round';
-          const qiCol2 = level <= 3 ? '31,163,116' : '200,25,25';
+          const qiCol2 = level <= 3 ? '31,163,116' : (level <= 5 ? '200,25,25' : (level <= 7 ? '31,163,116' : '123,63,228'));
           for (let k = 0; k < 3; k++) {
             const side = (k - 1) * 0.3;
             const ph = Math.sin(t * 5.2 + k * 1.9) * r * 0.07;
@@ -2131,7 +2186,7 @@
             // Moon arc riding over the back, ends streaming backward.
             ctx.strokeStyle = `rgba(246,232,177,${0.5 + 0.25 * Math.sin(t * 3.4)})`;
             ctx.lineWidth = Math.max(2.2, r * 0.06);
-            ctx.shadowColor = PAL.moon; ctx.shadowBlur = 9;
+            if (level <= 5) { ctx.shadowColor = PAL.moon; ctx.shadowBlur = 9; }
             ctx.beginPath();
             ctx.arc(-r * 0.05, 0, r * 0.95, Math.PI * 0.62, Math.PI * 1.38);
             ctx.stroke();
@@ -2147,210 +2202,467 @@
         ctx.restore(); // trunk growth scale
 
         // ---- Head assembly: leads the turn, thrusts on lunge ----
+        // Lv1-5 single head; Lv6-7 two complete heads, Lv8 three
+        // (left/centre/right). Every head is the same part set (ruff,
+        // far ear, skull, muzzle/jaw/fangs, near ear, eyes) on its own
+        // muscular neck from the shared chest/shoulders, and lunges /
+        // aims / blinks independently from its own fire time + target.
         const headLead = Math.max(-0.5, Math.min(0.5, dAng)) * 0.75
           + Math.sin(t * 0.7) * 0.06 * (1 - m);
-        const headX = r * (O.headX + lunge * (0.3 + (level >= 4 ? 0.1 : 0)) + Math.sin(stepPh) * 0.05 * m);
-        ctx.save();
-        ctx.translate(headX, 0);
-        ctx.rotate(headLead - rig.lean * 0.4);
-        ctx.translate(-headX, 0);
+        const headDefs = level <= 5
+          ? [{ idx: 0, side: 0, ang: 0, hx: O.headX, hy: 0, hs: 1, eye: O.eye, arc: O.arcCol }]
+          : level <= 7
+            ? [{ idx: 0, side: -1, ang: -0.52, hx: 1.06, hy: -0.68, hs: 0.84, eye: PAL.jade, arc: PAL.jade },
+               { idx: 1, side: 1, ang: 0.52, hx: 1.06, hy: 0.68, hs: 0.84, eye: PAL.blood, arc: PAL.blood }]
+            : [{ idx: 0, side: -1, ang: -0.74, hx: 0.94, hy: -0.96, hs: 0.8, eye: PAL.jade, arc: PAL.jade },
+               { idx: 2, side: 1, ang: 0.74, hx: 0.94, hy: 0.96, hs: 0.8, eye: PAL.purple, arc: PAL.purple },
+               { idx: 1, side: 0, ang: 0, hx: 1.2, hy: 0, hs: 0.88, eye: PAL.blood, arc: PAL.gold }];
+        if (!rig.headAim) rig.headAim = [0, 0, 0];
+        rig.headCount = headDefs.length;
+        rig.heads = [];
+        rig.soulShadowHeads = level === 7 ? 2 : (level === 8 ? 3 : 0);
 
-        // Neck ruff behind the skull.
-        ctx.fillStyle = furDark; ctx.strokeStyle = outline; ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        const ruffN = 9;
-        for (let i = 0; i <= ruffN; i++) {
-          const a = Math.PI * 0.62 + (i / ruffN) * Math.PI * 0.76;
-          const rad = r * (i % 2 === 0 ? 0.62 : 0.47) * O.ruff;
-          const mx = headX - r * 0.28 + Math.cos(a) * rad;
-          const my = Math.sin(a) * rad * 1.08;
-          if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
-        }
-        ctx.quadraticCurveTo(headX - r * 0.05, 0,
-          headX - r * 0.28 + Math.cos(Math.PI * 0.62) * r * 0.62 * O.ruff,
-          Math.sin(Math.PI * 0.62) * r * 0.67 * O.ruff);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-
-        // Ear part (far ear behind skull, near ear in front of it).
-        const earBack = 0.25 * m + 0.45 * lunge;
-        const drawEar = (sgn) => {
-          const tw = sgn < 0 ? earTwitch : 0;
-          ctx.fillStyle = sgn < 0 ? furDark : furMid;
-          ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
+        // Shoulder/trapezius mass the necks grow out of (Lv6+, bigger
+        // Lv7 soul / Lv8 king): bone-muscle transition, mane fringe.
+        if (level >= 6) {
+          const shW = level === 6 ? 0.8 : (level === 7 ? 0.88 : 0.96);
+          ctx.fillStyle = furMid; ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
           ctx.beginPath();
-          ctx.moveTo(headX - r * 0.3, sgn * r * 0.26);
-          ctx.quadraticCurveTo(headX - r * (0.34 + earBack), sgn * r * 0.78,
-            headX - r * (0.08 + earBack * 0.9) + tw * r, sgn * r * 0.92);
-          ctx.quadraticCurveTo(headX + r * 0.16, sgn * r * 0.6, headX + r * 0.2, sgn * r * 0.24);
-          ctx.quadraticCurveTo(headX - r * 0.05, sgn * r * 0.36, headX - r * 0.3, sgn * r * 0.26);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = hurtFlash ? '#ffffff' : O.earInner;
+          ctx.ellipse(r * 0.44, 0, r * 0.66, r * shW, 0, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          // Mane fringe spikes around the shoulder front arc.
+          ctx.fillStyle = furDark;
           ctx.beginPath();
-          ctx.moveTo(headX - r * 0.16, sgn * r * 0.36);
-          ctx.quadraticCurveTo(headX - r * (0.2 + earBack * 0.8), sgn * r * 0.68,
-            headX - r * (0.04 + earBack * 0.8) + tw * r, sgn * r * 0.78);
-          ctx.quadraticCurveTo(headX + r * 0.08, sgn * r * 0.52, headX + r * 0.06, sgn * r * 0.34);
-          ctx.quadraticCurveTo(headX - r * 0.05, sgn * r * 0.44, headX - r * 0.16, sgn * r * 0.36);
-          ctx.closePath(); ctx.fill();
-        };
-        const drawEarScaled = (sgn) => {
-          ctx.save();
-          ctx.translate(headX, 0); ctx.scale(O.ear, O.ear); ctx.translate(-headX, 0);
-          drawEar(sgn);
-          ctx.restore();
-        };
-        drawEarScaled(-1);
-
-        // Skull part: wedge head, cheek spikes, forehead tuft.
-        ctx.save();
-        ctx.translate(headX, 0); ctx.scale(O.skull, O.skull); ctx.translate(-headX, 0);
-        const skullG = ctx.createRadialGradient(headX + r * 0.12, -r * 0.16, r * 0.06, headX, 0, r * 0.55);
-        skullG.addColorStop(0, furLight); skullG.addColorStop(1, furMid);
-        ctx.fillStyle = skullG; ctx.strokeStyle = outline; ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(headX + r * 0.5, 0);
-        ctx.quadraticCurveTo(headX + r * 0.42, -r * 0.48, headX - r * 0.05, -r * 0.55);
-        ctx.quadraticCurveTo(headX - r * 0.52, -r * 0.5, headX - r * 0.56, 0);
-        ctx.quadraticCurveTo(headX - r * 0.52, r * 0.5, headX - r * 0.05, r * 0.55);
-        ctx.quadraticCurveTo(headX + r * 0.42, r * 0.48, headX + r * 0.5, 0);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = furMid;
-        for (const sgn of [-1, 1]) for (let k = 0; k < 3; k++) {
-          ctx.beginPath();
-          ctx.moveTo(headX - r * (0.18 + k * 0.14), sgn * r * (0.4 - k * 0.05));
-          ctx.lineTo(headX - r * (0.52 + k * 0.16), sgn * r * (0.52 - k * 0.04));
-          ctx.lineTo(headX - r * (0.3 + k * 0.14), sgn * r * 0.3);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-        for (let k = -1; k <= 1; k++) {
-          ctx.beginPath();
-          ctx.moveTo(headX + r * 0.16, k * r * 0.14);
-          ctx.lineTo(headX - r * 0.3, k * r * 0.24);
-          ctx.lineTo(headX - r * 0.02, k * r * 0.3);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-
-        ctx.restore(); // skull scale
-
-        // Muzzle + jaw parts: jaw opens sideways on lunge, fangs bare.
-        const mzX = headX + r * (O.muzzle + lunge * 0.22);
-        const jaw = lunge * 0.34;
-        if (lunge > 0.08) {
-          ctx.fillStyle = 'rgba(120,10,18,0.92)';
-          ctx.beginPath();
-          ctx.moveTo(headX + r * 0.3, -r * 0.13);
-          ctx.lineTo(mzX - r * 0.04, 0);
-          ctx.lineTo(headX + r * 0.3, r * 0.13);
-          ctx.quadraticCurveTo(headX + r * 0.52, 0, headX + r * 0.3, -r * 0.13);
-          ctx.closePath(); ctx.fill();
-        }
-        ctx.fillStyle = furLight; ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(headX + r * 0.24, -r * 0.33);
-        ctx.quadraticCurveTo(mzX - r * 0.34, -r * 0.3, mzX, -r * 0.09);
-        ctx.quadraticCurveTo(mzX + r * 0.05, 0, mzX, r * 0.07);
-        ctx.quadraticCurveTo(mzX - r * 0.34, r * (0.3 - jaw * 0.2), headX + r * 0.24, r * 0.33);
-        ctx.quadraticCurveTo(headX + r * 0.44, 0, headX + r * 0.24, -r * 0.27);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        // Jaw edges widen with the open mouth.
-        ctx.strokeStyle = furShade; ctx.lineWidth = 1.8;
-        for (const sgn of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(mzX - r * 0.06, sgn * r * 0.06);
-          ctx.quadraticCurveTo(mzX - r * 0.34, sgn * r * (0.16 + jaw * 0.25),
-            headX + r * 0.34, sgn * r * (0.17 + jaw * 0.3));
-          ctx.stroke();
-        }
-        // Lv2+ mouth line: sharper jaw contour （牙變本體輪廓）.
-        if (level >= 2) {
-          ctx.strokeStyle = hurtFlash ? PAL.blood : 'rgba(11,12,16,0.75)';
-          ctx.lineWidth = Math.max(1.8, r * 0.05);
-          for (const sgn of [-1, 1]) {
+          for (let k = 0; k < 11; k++) {
+            const a = -1.25 + k * 0.25;
+            const bx = r * 0.44 + Math.cos(a) * r * 0.62, by = Math.sin(a) * r * shW * 0.96;
+            const tx = r * 0.44 + Math.cos(a) * r * 0.82, ty = Math.sin(a) * r * (shW + 0.14);
+            ctx.moveTo(bx - Math.sin(a) * r * 0.09, by + Math.cos(a) * r * 0.09);
+            ctx.lineTo(tx, ty);
+            ctx.lineTo(bx + Math.sin(a) * r * 0.09, by - Math.cos(a) * r * 0.09);
+            ctx.closePath();
+          }
+          ctx.fill(); ctx.stroke();
+          // 月變 crescent carried on the shoulder mass between the
+          // necks (the trunk mark sits under the shoulder/necks).
+          if (!hurtFlash) {
+            ctx.save();
+            ctx.shadowColor = PAL.moon; ctx.shadowBlur = 6;
+            ctx.fillStyle = PAL.moon;
+            const cmR = r * O.moon * 0.9 * (1 + 0.06 * Math.sin(t * 3.4));
+            ctx.beginPath(); ctx.arc(r * 0.44, 0, cmR, 0, Math.PI * 2); ctx.fill();
+            ctx.shadowBlur = 0; ctx.fillStyle = furMid;
+            ctx.beginPath(); ctx.arc(r * 0.44 + cmR * 0.42, 0, cmR * 0.82, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+          // Trapezius muscle striations fanning to each neck base.
+          ctx.strokeStyle = hurtFlash ? furShade : O.chev; ctx.lineWidth = Math.max(1.8, r * 0.04);
+          for (const hd of headDefs) for (let k = -1; k <= 1; k++) {
             ctx.beginPath();
-            ctx.moveTo(mzX - r * 0.1, sgn * r * 0.05);
-            ctx.quadraticCurveTo(mzX - r * 0.42, sgn * r * (0.13 + jaw * 0.3),
-              headX + r * 0.3, sgn * r * (0.2 + jaw * 0.35));
+            ctx.moveTo(r * 0.05, k * r * 0.16);
+            ctx.quadraticCurveTo(r * 0.4, hd.hy * r * 0.55 + k * r * 0.12,
+              r * 0.72, hd.hy * r * 0.8 + k * r * 0.1);
             ctx.stroke();
           }
         }
-        ctx.fillStyle = hurtFlash ? PAL.blood : PAL.ink;
-        ctx.beginPath();
-        ctx.ellipse(mzX - r * 0.02, 0, r * 0.11, r * 0.095, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.beginPath();
-        ctx.ellipse(mzX - r * 0.05, -r * 0.035, r * 0.04, r * 0.026, -0.5, 0, Math.PI * 2);
-        ctx.fill();
-        const fangL = r * (O.fang + lunge * 0.17) * (gNode >= 1 && level >= 2 ? 1.25 : 1);
-        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = outline; ctx.lineWidth = 1.4;
-        for (const sgn of [-1, 1]) {
+
+        const drawNeck = (hd, hAng, hLunge) => {
+          // Tapered muscular neck: chest base -> skull base, curved
+          // sides, mane spikes on the outer edge, accent vein line.
+          const bx = r * 0.3, by = hd.side * r * 0.3;
+          const hx = hd.hx * r + Math.cos(hAng) * hLunge * r * 0.26;
+          const hy = hd.hy * r + Math.sin(hAng) * hLunge * r * 0.26;
+          const dx = hx - bx, dy = hy - by, dl = Math.hypot(dx, dy) || 1;
+          const nx = -dy / dl, ny = dx / dl;
+          const wB = r * (level === 7 ? 0.4 : 0.36), wH = r * 0.27 * hd.hs + r * 0.05;
+          const ex = hx - dx / dl * r * 0.3, ey = hy - dy / dl * r * 0.3;
+          ctx.fillStyle = furMid; ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
           ctx.beginPath();
-          ctx.moveTo(mzX - r * 0.34, sgn * r * 0.14);
-          ctx.lineTo(mzX - r * 0.2, sgn * (r * 0.14 + fangL));
-          ctx.lineTo(mzX - r * 0.1, sgn * r * 0.11);
+          ctx.moveTo(bx + nx * wB, by + ny * wB);
+          ctx.quadraticCurveTo((bx + ex) / 2 + nx * wB * 1.08, (by + ey) / 2 + ny * wB * 1.08,
+            ex + nx * wH, ey + ny * wH);
+          ctx.quadraticCurveTo(hx, hy, ex - nx * wH, ey - ny * wH);
+          ctx.quadraticCurveTo((bx + ex) / 2 - nx * wB * 1.08, (by + ey) / 2 - ny * wB * 1.08,
+            bx - nx * wB, by - ny * wB);
+          ctx.quadraticCurveTo(bx - dx / dl * r * 0.24, by - dy / dl * r * 0.24,
+            bx + nx * wB, by + ny * wB);
           ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-
-        drawEarScaled(1);
-
-        // Eyes part: almond jade, pupil, catchlight, brow; blink idle.
-        for (const sgn of [-1, 1]) {
-          const ex = headX + r * 0.24, ey = sgn * r * 0.29;
-          ctx.strokeStyle = hurtFlash ? furShade : O.browCol;
-          ctx.lineWidth = Math.max(2, r * 0.06) * O.browW;
+          // Mane spikes along both neck edges (outer longer).
+          ctx.fillStyle = furDark;
           ctx.beginPath();
-          ctx.moveTo(ex - r * 0.2, ey - sgn * r * (0.05 + O.browAng * 0.1));
-          ctx.quadraticCurveTo(ex, ey - sgn * r * 0.14, ex + r * 0.2, ey - sgn * r * (0.02 - O.browAng * 0.06));
-          ctx.stroke();
-          ctx.save();
-          ctx.shadowColor = hurtFlash ? PAL.blood : O.eye;
-          ctx.shadowBlur = level >= 4 ? 14 : 9;
-          ctx.fillStyle = hurtFlash ? PAL.blood : O.eye;
-          ctx.beginPath();
-          ctx.ellipse(ex, ey, r * 0.14 * O.eyeR, r * 0.115 * O.eyeR * blink, sgn * 0.35, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-          if (blink > 0.5) {
-            ctx.fillStyle = PAL.ink;
-            ctx.beginPath();
-            ctx.ellipse(ex + r * 0.03, ey, r * 0.045, r * 0.07, sgn * 0.35, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,0.95)';
-            ctx.beginPath();
-            ctx.arc(ex + r * 0.055, ey - r * 0.04, r * 0.032, 0, Math.PI * 2);
-            ctx.fill();
+          for (const es of [-1, 1]) {
+            const outer = hd.side !== 0 && es === hd.side;
+            for (let k = 0; k < 4; k++) {
+              const f = 0.18 + k * 0.22;
+              const px = bx + (ex - bx) * f, py = by + (ey - by) * f;
+              const w = (wB + (wH - wB) * f) * 0.96;
+              const sp = r * (outer ? 0.3 : 0.2) * (1 - f * 0.35);
+              ctx.moveTo(px + nx * es * w - dx / dl * r * 0.1, py + ny * es * w - dy / dl * r * 0.1);
+              ctx.lineTo(px + nx * es * (w + sp) - dx / dl * r * 0.22,
+                py + ny * es * (w + sp) - dy / dl * r * 0.22);
+              ctx.lineTo(px + nx * es * w + dx / dl * r * 0.1, py + ny * es * w + dy / dl * r * 0.1);
+              ctx.closePath();
+            }
           }
-        }
-        // Lv5 forehead moon-gold diamond （月變 retained upward).
-        if (level >= 5 && !hurtFlash) {
-          ctx.save();
-          ctx.shadowColor = PAL.moon; ctx.shadowBlur = 10;
-          ctx.fillStyle = PAL.moon;
-          const fx2 = headX + r * 0.3, fs = r * 0.13;
+          ctx.fill(); ctx.stroke();
+          // Light edge along the -normal side (same light as trunk).
+          ctx.strokeStyle = hurtFlash ? furShade : 'rgba(246,232,177,0.35)';
+          ctx.lineWidth = Math.max(1.8, r * 0.04);
           ctx.beginPath();
-          ctx.moveTo(fx2 + fs, 0); ctx.lineTo(fx2, -fs * 0.7);
-          ctx.lineTo(fx2 - fs, 0); ctx.lineTo(fx2, fs * 0.7);
-          ctx.closePath(); ctx.fill();
-          ctx.restore();
-        }
-        // Lunge claw arcs in front of the muzzle (local, brief).
-        if (lunge > 0.05) {
-          ctx.strokeStyle = hurtFlash ? PAL.frost : O.arcCol; ctx.lineCap = 'round';
-          for (const sgn of [-1, 1]) {
-            // Lv5 attack trail: two fading echoes behind the arc.
-            const echoes = level >= 5 ? 3 : 1;
-            for (let e2 = echoes - 1; e2 >= 0; e2--) {
-              ctx.globalAlpha = 0.8 * lunge * (1 - e2 * 0.32);
-              ctx.lineWidth = Math.max(2.6, r * O.arcW) * (1 - e2 * 0.22);
+          ctx.moveTo(bx - nx * wB * 0.9, by - ny * wB * 0.9);
+          ctx.quadraticCurveTo((bx + ex) / 2 - nx * wB, (by + ey) / 2 - ny * wB,
+            ex - nx * wH * 0.9, ey - ny * wH * 0.9);
+          ctx.stroke();
+          // Muscle striations + glowing accent vein along the neck.
+          ctx.strokeStyle = hurtFlash ? furShade : O.chev; ctx.lineWidth = Math.max(1.6, r * 0.035);
+          for (let k = 1; k <= 3; k++) {
+            const f = k / 4, px = bx + (ex - bx) * f, py = by + (ey - by) * f;
+            const w = (wB + (wH - wB) * f) * 0.72;
+            ctx.beginPath();
+            ctx.moveTo(px + nx * w, py + ny * w);
+            ctx.quadraticCurveTo(px - dx / dl * r * 0.08, py - dy / dl * r * 0.08,
+              px - nx * w, py - ny * w);
+            ctx.stroke();
+          }
+          if (!hurtFlash) {
+            ctx.save();
+            ctx.strokeStyle = hd.arc; ctx.globalAlpha = 0.55 + 0.4 * hLunge;
+            ctx.lineWidth = Math.max(2, r * 0.045);
+            ctx.beginPath();
+            ctx.moveTo(bx + dx * 0.12, by + dy * 0.12);
+            ctx.quadraticCurveTo((bx + ex) / 2 + nx * r * 0.08, (by + ey) / 2 + ny * r * 0.08, ex, ey);
+            ctx.stroke();
+            ctx.restore();
+          }
+          // Lv7 soul flames licking along the outer neck (Lv8 faint,
+          // retained): attached to the neck, never a shadow wolf.
+          if (level >= 7 && !hurtFlash) {
+            ctx.save();
+            const fN = level === 7 ? 3 : 2;
+            for (let k = 0; k < fN; k++) {
+              const f = 0.25 + k * 0.3;
+              const px = bx + (ex - bx) * f + nx * (hd.side || 1) * wB * 1.08;
+              const py = by + (ey - by) * f + ny * (hd.side || 1) * wB * 1.08;
+              const fl = (0.8 + 0.35 * Math.sin(t * 7 + hd.idx * 2.2 + k * 1.9)) * r * 0.32;
+              ctx.globalAlpha = level === 7 ? 0.9 : 0.5;
+              ctx.fillStyle = k % 2 ? PAL.moon : PAL.jade;
               ctx.beginPath();
-              ctx.arc(headX + r * (0.55 - e2 * 0.3), sgn * r * 0.3, r * O.arcR,
-                sgn * 0.3 - 0.62, sgn * 0.3 + 0.62);
+              ctx.moveTo(px - dx / dl * fl, py - dy / dl * fl);
+              ctx.quadraticCurveTo(px + nx * (hd.side || 1) * fl * 1.5, py + ny * (hd.side || 1) * fl * 1.5,
+                px + dx / dl * fl * 0.4, py + dy / dl * fl * 0.4);
+              ctx.quadraticCurveTo(px + nx * (hd.side || 1) * fl * 0.4, py + ny * (hd.side || 1) * fl * 0.4,
+                px - dx / dl * fl, py - dy / dl * fl);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+        };
+
+        const drawHeadObj = (hd, hAng, hLunge, hBlink, hTwitch) => {
+          const headX = 0; // local frame: skull centre at origin
+          ctx.save();
+          ctx.translate(hd.hx * r, hd.hy * r);
+          ctx.rotate(hAng);
+          ctx.translate(hLunge * r * (level <= 5 && level >= 4 ? 0.4 : 0.3) + Math.sin(stepPh + hd.idx * 1.7) * r * 0.05 * m, 0);
+          ctx.scale(hd.hs, hd.hs);
+
+          // Lv7 soul head-shadow: translucent head silhouette trailing
+          // this head only (no body/legs, never a shadow wolf); Lv8
+          // keeps a fainter echo. Attached, under the real head.
+          if (level >= 7 && !hurtFlash) {
+            ctx.save();
+            ctx.translate(-r * (0.36 + hLunge * 0.14), hd.side * r * 0.24);
+            ctx.rotate(-0.1);
+            ctx.globalAlpha = (level === 7 ? 0.3 : 0.14) + 0.22 * hLunge;
+            ctx.fillStyle = PAL.jade;
+            ctx.beginPath(); ctx.ellipse(0, 0, r * 0.52, r * 0.46, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(r * 0.28, -r * 0.26); ctx.lineTo(r * 1.02, 0); ctx.lineTo(r * 0.28, r * 0.26);
+            ctx.closePath(); ctx.fill();
+            for (const sgn of [-1, 1]) {
+              ctx.beginPath();
+              ctx.moveTo(-r * 0.24, sgn * r * 0.3);
+              ctx.lineTo(-r * 0.42, sgn * r * 0.86);
+              ctx.lineTo(r * 0.08, sgn * r * 0.36);
+              ctx.closePath(); ctx.fill();
+            }
+            ctx.restore();
+          }
+          // Lv8 王變: gold king ring + crown ticks behind centre head.
+          if (level === 8 && hd.side === 0 && !hurtFlash) {
+            ctx.save();
+            ctx.strokeStyle = PAL.gold; ctx.globalAlpha = 0.7; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(-r * 0.08, 0, r * 0.98, Math.PI * 0.42, Math.PI * 1.58); ctx.stroke();
+            ctx.globalAlpha = 0.4; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(-r * 0.08, 0, r * 0.82, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+            ctx.fillStyle = PAL.gold; ctx.globalAlpha = 0.9;
+            for (let k = -2; k <= 2; k++) {
+              const a = Math.PI + k * 0.42;
+              const bx2 = -r * 0.08 + Math.cos(a) * r * 0.98, by2 = Math.sin(a) * r * 0.98;
+              ctx.beginPath();
+              ctx.moveTo(bx2 - Math.sin(a) * r * 0.08, by2 + Math.cos(a) * r * 0.08);
+              ctx.lineTo(bx2 + Math.cos(a) * r * 0.26, by2 + Math.sin(a) * r * 0.26);
+              ctx.lineTo(bx2 + Math.sin(a) * r * 0.08, by2 - Math.cos(a) * r * 0.08);
+              ctx.closePath(); ctx.fill();
+            }
+            ctx.restore();
+          }
+
+          // Neck ruff behind the skull.
+          ctx.fillStyle = furDark; ctx.strokeStyle = outline; ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          const ruffN = 9;
+          for (let i = 0; i <= ruffN; i++) {
+            const a = Math.PI * 0.62 + (i / ruffN) * Math.PI * 0.76;
+            const rad = r * (i % 2 === 0 ? 0.62 : 0.47) * O.ruff;
+            const mx = headX - r * 0.28 + Math.cos(a) * rad;
+            const my = Math.sin(a) * rad * 1.08;
+            if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+          }
+          ctx.quadraticCurveTo(headX - r * 0.05, 0,
+            headX - r * 0.28 + Math.cos(Math.PI * 0.62) * r * 0.62 * O.ruff,
+            Math.sin(Math.PI * 0.62) * r * 0.67 * O.ruff);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+
+          // Ear part (far ear behind skull, near ear in front of it).
+          const earBack = 0.25 * m + 0.45 * hLunge;
+          const drawEar = (sgn) => {
+            const tw = sgn < 0 ? hTwitch : 0;
+            ctx.fillStyle = sgn < 0 ? furDark : furMid;
+            ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(headX - r * 0.3, sgn * r * 0.26);
+            ctx.quadraticCurveTo(headX - r * (0.34 + earBack), sgn * r * 0.78,
+              headX - r * (0.08 + earBack * 0.9) + tw * r, sgn * r * 0.92);
+            ctx.quadraticCurveTo(headX + r * 0.16, sgn * r * 0.6, headX + r * 0.2, sgn * r * 0.24);
+            ctx.quadraticCurveTo(headX - r * 0.05, sgn * r * 0.36, headX - r * 0.3, sgn * r * 0.26);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = hurtFlash ? '#ffffff' : O.earInner;
+            ctx.beginPath();
+            ctx.moveTo(headX - r * 0.16, sgn * r * 0.36);
+            ctx.quadraticCurveTo(headX - r * (0.2 + earBack * 0.8), sgn * r * 0.68,
+              headX - r * (0.04 + earBack * 0.8) + tw * r, sgn * r * 0.78);
+            ctx.quadraticCurveTo(headX + r * 0.08, sgn * r * 0.52, headX + r * 0.06, sgn * r * 0.34);
+            ctx.quadraticCurveTo(headX - r * 0.05, sgn * r * 0.44, headX - r * 0.16, sgn * r * 0.36);
+            ctx.closePath(); ctx.fill();
+          };
+          const drawEarScaled = (sgn) => {
+            ctx.save();
+            ctx.translate(headX, 0); ctx.scale(O.ear, O.ear); ctx.translate(-headX, 0);
+            drawEar(sgn);
+            ctx.restore();
+          };
+          drawEarScaled(-1);
+
+          // Skull part: wedge head, cheek spikes, forehead tuft.
+          ctx.save();
+          ctx.translate(headX, 0); ctx.scale(O.skull, O.skull); ctx.translate(-headX, 0);
+          ctx.fillStyle = level >= 6 ? furLight : (() => {
+            const g2 = ctx.createRadialGradient(headX + r * 0.12, -r * 0.16, r * 0.06, headX, 0, r * 0.55);
+            g2.addColorStop(0, furLight); g2.addColorStop(1, furMid); return g2; })();
+          ctx.strokeStyle = outline; ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(headX + r * 0.5, 0);
+          ctx.quadraticCurveTo(headX + r * 0.42, -r * 0.48, headX - r * 0.05, -r * 0.55);
+          ctx.quadraticCurveTo(headX - r * 0.52, -r * 0.5, headX - r * 0.56, 0);
+          ctx.quadraticCurveTo(headX - r * 0.52, r * 0.5, headX - r * 0.05, r * 0.55);
+          ctx.quadraticCurveTo(headX + r * 0.42, r * 0.48, headX + r * 0.5, 0);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = furMid;
+          for (const sgn of [-1, 1]) for (let k = 0; k < 3; k++) {
+            ctx.beginPath();
+            ctx.moveTo(headX - r * (0.18 + k * 0.14), sgn * r * (0.4 - k * 0.05));
+            ctx.lineTo(headX - r * (0.52 + k * 0.16), sgn * r * (0.52 - k * 0.04));
+            ctx.lineTo(headX - r * (0.3 + k * 0.14), sgn * r * 0.3);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+          for (let k = -1; k <= 1; k++) {
+            ctx.beginPath();
+            ctx.moveTo(headX + r * 0.16, k * r * 0.14);
+            ctx.lineTo(headX - r * 0.3, k * r * 0.24);
+            ctx.lineTo(headX - r * 0.02, k * r * 0.3);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+          ctx.restore(); // skull scale
+
+          // Muzzle + jaw parts: jaw opens sideways on lunge, fangs bare.
+          const mzX = headX + r * (O.muzzle + hLunge * 0.22);
+          const jaw = hLunge * 0.34;
+          if (hLunge > 0.08) {
+            ctx.fillStyle = 'rgba(120,10,18,0.92)';
+            ctx.beginPath();
+            ctx.moveTo(headX + r * 0.3, -r * 0.13);
+            ctx.lineTo(mzX - r * 0.04, 0);
+            ctx.lineTo(headX + r * 0.3, r * 0.13);
+            ctx.quadraticCurveTo(headX + r * 0.52, 0, headX + r * 0.3, -r * 0.13);
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.fillStyle = furLight; ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(headX + r * 0.24, -r * 0.33);
+          ctx.quadraticCurveTo(mzX - r * 0.34, -r * 0.3, mzX, -r * 0.09);
+          ctx.quadraticCurveTo(mzX + r * 0.05, 0, mzX, r * 0.07);
+          ctx.quadraticCurveTo(mzX - r * 0.34, r * (0.3 - jaw * 0.2), headX + r * 0.24, r * 0.33);
+          ctx.quadraticCurveTo(headX + r * 0.44, 0, headX + r * 0.24, -r * 0.27);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          // Jaw edges widen with the open mouth.
+          ctx.strokeStyle = furShade; ctx.lineWidth = 1.8;
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(mzX - r * 0.06, sgn * r * 0.06);
+            ctx.quadraticCurveTo(mzX - r * 0.34, sgn * r * (0.16 + jaw * 0.25),
+              headX + r * 0.34, sgn * r * (0.17 + jaw * 0.3));
+            ctx.stroke();
+          }
+          // Lv2+ mouth line: sharper jaw contour （牙變本體輪廓）.
+          if (level >= 2) {
+            ctx.strokeStyle = hurtFlash ? PAL.blood : 'rgba(11,12,16,0.75)';
+            ctx.lineWidth = Math.max(1.8, r * 0.05);
+            for (const sgn of [-1, 1]) {
+              ctx.beginPath();
+              ctx.moveTo(mzX - r * 0.1, sgn * r * 0.05);
+              ctx.quadraticCurveTo(mzX - r * 0.42, sgn * r * (0.13 + jaw * 0.3),
+                headX + r * 0.3, sgn * r * (0.2 + jaw * 0.35));
               ctx.stroke();
             }
           }
-          ctx.globalAlpha = 1;
+          ctx.fillStyle = hurtFlash ? PAL.blood : PAL.ink;
+          ctx.beginPath();
+          ctx.ellipse(mzX - r * 0.02, 0, r * 0.11, r * 0.095, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath();
+          ctx.ellipse(mzX - r * 0.05, -r * 0.035, r * 0.04, r * 0.026, -0.5, 0, Math.PI * 2);
+          ctx.fill();
+          const fangL = r * (O.fang + hLunge * 0.17) * (gNode >= 1 && level >= 2 ? 1.25 : 1);
+          ctx.fillStyle = '#ffffff'; ctx.strokeStyle = outline; ctx.lineWidth = 1.4;
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(mzX - r * 0.34, sgn * r * 0.14);
+            ctx.lineTo(mzX - r * 0.2, sgn * (r * 0.14 + fangL));
+            ctx.lineTo(mzX - r * 0.1, sgn * r * 0.11);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            // Lower jaw tooth (Lv6+ heads), visible as the jaw opens.
+            if (level < 6) continue;
+            ctx.beginPath();
+            ctx.moveTo(mzX - r * 0.3, sgn * r * (0.1 + jaw * 0.22));
+            ctx.lineTo(mzX - r * 0.22, sgn * r * (0.1 + jaw * 0.22 + O.fang * 0.45));
+            ctx.lineTo(mzX - r * 0.14, sgn * r * (0.09 + jaw * 0.2));
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+
+          drawEarScaled(1);
+
+          // Eyes part: almond, pupil, catchlight, brow; blink idle.
+          // Per-head eye colour keeps dual/triple heads distinct.
+          for (const sgn of [-1, 1]) {
+            const ex = headX + r * 0.24, ey = sgn * r * 0.29;
+            ctx.strokeStyle = hurtFlash ? furShade : O.browCol;
+            ctx.lineWidth = Math.max(2, r * 0.06) * O.browW;
+            ctx.beginPath();
+            ctx.moveTo(ex - r * 0.2, ey - sgn * r * (0.05 + O.browAng * 0.1));
+            ctx.quadraticCurveTo(ex, ey - sgn * r * 0.14, ex + r * 0.2, ey - sgn * r * (0.02 - O.browAng * 0.06));
+            ctx.stroke();
+            ctx.save();
+            ctx.shadowColor = hurtFlash ? PAL.blood : hd.eye;
+            ctx.shadowBlur = level >= 6 ? 0 : (level >= 4 ? 14 : 9);
+            ctx.fillStyle = hurtFlash ? PAL.blood : hd.eye;
+            ctx.beginPath();
+            ctx.ellipse(ex, ey, r * 0.14 * O.eyeR, r * 0.115 * O.eyeR * hBlink, sgn * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            if (hBlink > 0.5) {
+              ctx.fillStyle = PAL.ink;
+              ctx.beginPath();
+              ctx.ellipse(ex + r * 0.03, ey, r * 0.045, r * 0.07, sgn * 0.35, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = 'rgba(255,255,255,0.95)';
+              ctx.beginPath();
+              ctx.arc(ex + r * 0.055, ey - r * 0.04, r * 0.032, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            // 瞳變 eye trail on this head's own lunge.
+            if (level >= 6 && hLunge > 0.05 && !hurtFlash) {
+              ctx.strokeStyle = hd.eye; ctx.globalAlpha = 0.6 * hLunge;
+              ctx.lineWidth = Math.max(2, r * 0.045); ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(ex - r * 0.1, ey);
+              ctx.lineTo(ex - r * (0.42 + 0.3 * hLunge), ey + sgn * r * 0.08);
+              ctx.stroke();
+              ctx.globalAlpha = 1;
+            }
+          }
+          // Lv5 forehead moon-gold diamond （月變 retained upward,
+          // on every head; centre head larger at Lv8 王變）.
+          if (level >= 5 && !hurtFlash) {
+            ctx.save();
+            if (level <= 5 || hd.side === 0) { ctx.shadowColor = PAL.moon; ctx.shadowBlur = 8; }
+            ctx.fillStyle = PAL.moon;
+            const fx2 = headX + r * 0.3, fs = r * (level === 8 && hd.side === 0 ? 0.17 : 0.13);
+            ctx.beginPath();
+            ctx.moveTo(fx2 + fs, 0); ctx.lineTo(fx2, -fs * 0.7);
+            ctx.lineTo(fx2 - fs, 0); ctx.lineTo(fx2, fs * 0.7);
+            ctx.closePath(); ctx.fill();
+            ctx.restore();
+          }
+          // Lunge claw arcs + roar rings in front of this muzzle
+          // (dual/triple roar: each head arcs on its own fire time).
+          if (hLunge > 0.05) {
+            ctx.strokeStyle = hurtFlash ? PAL.frost : hd.arc; ctx.lineCap = 'round';
+            for (const sgn of [-1, 1]) {
+              const echoes = level >= 5 ? 3 : 1;
+              for (let e2 = echoes - 1; e2 >= 0; e2--) {
+                ctx.globalAlpha = 0.8 * hLunge * (1 - e2 * 0.32);
+                ctx.lineWidth = Math.max(2.6, r * O.arcW) * (level >= 6 ? 0.6 : 1) * (1 - e2 * 0.22);
+                ctx.beginPath();
+                ctx.arc(headX + r * (0.55 - e2 * 0.3), sgn * r * 0.3, r * O.arcR * (level >= 6 ? 0.74 : 1),
+                  sgn * 0.3 - 0.62, sgn * 0.3 + 0.62);
+                ctx.stroke();
+              }
+            }
+            if (level >= 6) for (let k = 0; k < 2; k++) {
+              ctx.globalAlpha = 0.5 * hLunge * (1 - k * 0.4);
+              ctx.lineWidth = Math.max(2.2, r * 0.05);
+              ctx.beginPath();
+              ctx.arc(mzX + r * 0.1, 0, r * (0.42 + k * 0.3 + (1 - hLunge) * 0.3), -0.72, 0.72);
+              ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+          }
+          ctx.restore(); // head local frame
+        };
+
+        for (const hd of headDefs) {
+          const fireAt = (cs.headLastFireAt || [-10, -10, -10])[hd.idx];
+          const age = t - (fireAt == null ? -10 : fireAt);
+          const hLunge = age < 0.3 ? Math.sin(Math.min(1, age / 0.3) * Math.PI) : 0;
+          // Aim this head toward its own locked target (visual only,
+          // clamped + smoothed; gameplay targeting untouched).
+          let aimT = 0;
+          const tid = (cs.headTargets || [])[hd.idx];
+          if (tid != null && engine.enemies) {
+            const te = engine.enemies.find(e2 => e2.id === tid);
+            if (te) {
+              let rel = Math.atan2(te.y - p.y, te.x - p.x) - p.angle - hd.ang;
+              rel = ((rel + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+              aimT = Math.max(-0.5, Math.min(0.5, rel)) * 0.7;
+            }
+          }
+          rig.headAim[hd.idx] += (aimT - rig.headAim[hd.idx]) * Math.min(1, dtv * 8);
+          const hAng = hd.ang + headLead * (level <= 5 ? 1 : 0.55)
+            - rig.lean * 0.4 + rig.headAim[hd.idx]
+            + Math.sin(t * 0.9 + hd.idx * 2.1) * 0.05 * (1 - m);
+          const hBlink = ((t + hd.idx * 1.37) % 3.9) < 0.11 ? 0.15 : 1;
+          const hTwitch = Math.max(0, Math.sin(t * 1.7 + hd.idx * 2.6)) > 0.985
+            ? Math.sin(t * 46 + hd.idx) * 0.16 : 0;
+          rig.heads.push({ idx: hd.idx, side: hd.side, ang: hAng, lunge: hLunge, eye: hd.eye });
+          if (level >= 6) drawNeck(hd, hAng, hLunge);
+          drawHeadObj(hd, hAng, hLunge, hBlink, hTwitch);
         }
-        ctx.restore(); // head assembly
+        rig.parts = level <= 5 ? rig.parts
+          : ['shadow', 'tail', 'farLegs', 'trunk', 'spine', 'moonMark',
+             'nearLegs', 'shoulders', 'neck', 'ruff', 'farEar', 'skull',
+             'muzzle', 'jaw', 'nearEar', 'eyes'];
         ctx.restore(); // body frame
         ctx.restore(); // player translate
         return;
