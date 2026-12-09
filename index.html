@@ -16049,6 +16049,22 @@
 
   const JB = (global.JiuBian = global.JiuBian || {});
 
+  // P5 audio/visual sync: every combat sound is scheduled at
+  // ctx.currentTime inside the same simulation step that spawns its
+  // visual (flash / particles / ring / banner), never via a timer, so
+  // sound and picture land on the same rendered frame. Peak gains are
+  // layered (normal hit smallest, elite louder, human transform
+  // loudest) and each event type has a real-time minimum interval:
+  // F1-F4 run extra simulation substeps per frame, but the gate uses
+  // the audio clock, so test speed can never multiply sounds. A master
+  // compressor plus a per-tone gain cap and a voice cap keep dense
+  // fights from clipping or stacking out of control.
+  JB.AUDIO_LAYERS = {
+    hitNormal: 0.08, bite: 0.10, devourNormal: 0.14, hitElite: 0.18,
+    eliteSpawn: 0.22, devourElite: 0.26, transformLv8: 0.30,
+    transformLv9: 0.34, humanTransform: 0.42,
+  };
+
   class AudioManager {
     constructor() {
       this.ctx = null;
@@ -16061,6 +16077,52 @@
       this.playingMusic = false;
       this._step = 0;
       this._musicTimer = null;
+      this.compressor = null;
+      this._lastAt = {};       // event key -> ctx time of last play
+      this._played = {};       // event key -> count actually sounded
+      this._dropped = {};      // event key -> count gated out
+      this._lastEvent = null;  // {key, at, peak} of last sounded event
+      this._activeVoices = 0;
+      this._noiseBuf = null;
+    }
+
+    // Real-time gate: returns true (and records) if this event may
+    // sound now. Substeps inside one rendered frame share almost the
+    // same ctx.currentTime, so F4 collapses to one sound per interval.
+    _gate(key, minInterval, peak) {
+      if (!this.ctx || this.muted) return false;
+      const t = this.ctx.currentTime;
+      if (this._activeVoices > 28 && peak < 0.15) {
+        this._dropped[key] = (this._dropped[key] || 0) + 1;
+        return false;
+      }
+      if (t - (this._lastAt[key] || -1e9) < minInterval) {
+        this._dropped[key] = (this._dropped[key] || 0) + 1;
+        return false;
+      }
+      this._lastAt[key] = t;
+      this._played[key] = (this._played[key] || 0) + 1;
+      this._lastEvent = { key, at: Math.round(t * 1000) / 1000, peak };
+      return true;
+    }
+
+    audioStats() {
+      return {
+        played: Object.assign({}, this._played),
+        dropped: Object.assign({}, this._dropped),
+        lastEvent: this._lastEvent,
+        activeVoices: this._activeVoices,
+        layers: Object.assign({}, JB.AUDIO_LAYERS),
+        compressor: !!this.compressor,
+        ctxState: this.ctx ? this.ctx.state : 'none',
+      };
+    }
+
+    _saveSettings() {
+      try {
+        global.localStorage.setItem('jiubian-audio',
+          JSON.stringify({ muted: this.muted, volume: this.volume }));
+      } catch (e) { /* storage unavailable: settings stay in memory */ }
     }
 
     unlock() {
@@ -16075,7 +16137,20 @@
         this.sfxGain.gain.value = 0.72;
         this.musicGain.connect(this.masterGain);
         this.sfxGain.connect(this.masterGain);
-        this.masterGain.connect(this.ctx.destination);
+        // Master limiter: dense same-frame stacks are compressed
+        // instead of clipping (爆音) at the destination.
+        if (this.ctx.createDynamicsCompressor) {
+          this.compressor = this.ctx.createDynamicsCompressor();
+          this.compressor.threshold.value = -18;
+          this.compressor.knee.value = 18;
+          this.compressor.ratio.value = 12;
+          this.compressor.attack.value = 0.003;
+          this.compressor.release.value = 0.24;
+          this.masterGain.connect(this.compressor);
+          this.compressor.connect(this.ctx.destination);
+        } else {
+          this.masterGain.connect(this.ctx.destination);
+        }
         this._applyMasterGain();
       }
       if (this.ctx && this.ctx.state === 'suspended') {
@@ -16167,6 +16242,7 @@
 
     _tone(freq, dur, type, gainVal, startTime, dest, dropToFreq, filterHz) {
       if (!this.ctx || !dest) return;
+      gainVal = Math.min(0.45, Math.max(0, gainVal));
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = type || 'sine';
@@ -16189,85 +16265,153 @@
         osc.connect(g);
       }
       g.connect(dest);
+      this._activeVoices += 1;
+      osc.onended = () => { this._activeVoices = Math.max(0, this._activeVoices - 1); };
       osc.start(startTime);
       osc.stop(startTime + dur + 0.02);
     }
 
     playBite() {
-      if (!this.ctx || this.muted) return;
+      if (!this._gate('bite', 0.07, JB.AUDIO_LAYERS.bite)) return;
       const t = this.ctx.currentTime;
       const jitter = 0.9 + Math.random() * 0.2;
-      this._tone(240 * jitter, 0.09, 'sawtooth', 0.16, t, this.sfxGain, 70, 1200);
+      this._tone(240 * jitter, 0.09, 'sawtooth', JB.AUDIO_LAYERS.bite, t, this.sfxGain, 70, 1200);
+    }
+
+    // Hit confirmation, called in damageEnemy in the same step that
+    // sets the enemy flash and spawns hit particles. Normal hits are
+    // a short dry tick (smallest layer); elite hits are a deeper,
+    // louder thock so the player hears the elite taking damage.
+    playHit(elite, crit) {
+      const peak = elite ? JB.AUDIO_LAYERS.hitElite : JB.AUDIO_LAYERS.hitNormal;
+      if (!this._gate(elite ? 'hitElite' : 'hitNormal', elite ? 0.09 : 0.06, peak)) return;
+      const t = this.ctx.currentTime;
+      const jitter = 0.92 + Math.random() * 0.16;
+      if (elite) {
+        this._tone(180 * jitter, 0.14, 'triangle', peak, t, this.sfxGain, 70, 900);
+        this._tone(720 * jitter, 0.07, 'square', 0.05, t, this.sfxGain, 480, 2400);
+      } else {
+        this._tone(520 * jitter, 0.06, 'triangle', peak, t, this.sfxGain, 260, 1800);
+      }
+      if (crit) this._tone(1180, 0.09, 'sine', 0.07, t + 0.02, this.sfxGain, 1560);
+    }
+
+    // Elite appearance: distinct warning sting (not the shadow-wolf
+    // growl), scheduled with the spawn ring / notice banner. Flame
+    // elite rises bright, iron elite drops metallic.
+    playEliteSpawn(trait) {
+      if (!this._gate('eliteSpawn', 0.8, JB.AUDIO_LAYERS.eliteSpawn)) return;
+      const t = this.ctx.currentTime;
+      const peak = JB.AUDIO_LAYERS.eliteSpawn;
+      this._tone(98, 0.5, 'sawtooth', peak, t, this.sfxGain, 65, 520);
+      if (trait === 'tiequ') {
+        this._tone(392, 0.34, 'square', 0.08, t + 0.05, this.sfxGain, 262, 1600);
+        this._tone(587, 0.28, 'triangle', 0.06, t + 0.14, this.sfxGain, 392);
+      } else {
+        this._tone(440, 0.34, 'sawtooth', 0.08, t + 0.05, this.sfxGain, 880, 2200);
+        this._tone(659, 0.28, 'triangle', 0.06, t + 0.14, this.sfxGain, 988);
+      }
     }
 
     playDevour(combo, tier) {
-      if (!this.ctx || this.muted) return;
+      // Same step as the finish ring/particles/pulse in _finishDevour.
+      // Peaks layer normal < combo < boil < elite; the gate collapses
+      // dense chains and F4 substeps to one swallow per interval.
+      const peak = tier === 'elite' ? JB.AUDIO_LAYERS.devourElite
+        : (tier === 'boil' ? 0.20 : (tier === 'combo' ? 0.17 : JB.AUDIO_LAYERS.devourNormal));
+      if (!this._gate('devour-' + (tier || 'normal'), tier === 'elite' ? 0.15 : 0.07, peak)) return;
       const t = this.ctx.currentTime;
       const pitchBoost = Math.min(1.85, 1 + Math.min(combo || 0, 20) * 0.04);
       if (tier === 'elite') {
         // Elite swallow: deeper gulp under the normal chew + a short
         // trait sparkle, synced with the finish burst (no long flash).
-        this._tone(96, 0.22, 'sine', 0.24, t, this.sfxGain, 48);
+        this._tone(96, 0.22, 'sine', peak, t, this.sfxGain, 48);
         this._tone(880, 0.16, 'triangle', 0.10, t + 0.05, this.sfxGain, 1320);
         this._tone(1174, 0.14, 'sine', 0.07, t + 0.11, this.sfxGain, 1568);
       } else if (tier === 'boil') {
         this._tone(130 * pitchBoost, 0.16, 'sine', 0.18, t, this.sfxGain, 62);
       }
       // Gulp: pitch falls then a short chew crunch (filtered noise).
-      this._tone(320 * pitchBoost, 0.13, 'triangle', 0.20, t, this.sfxGain, 120 * pitchBoost);
-      this._tone(150 * pitchBoost, 0.09, 'sine', 0.16, t + 0.04, this.sfxGain, 70);
+      this._tone(320 * pitchBoost, 0.13, 'triangle', peak, t, this.sfxGain, 120 * pitchBoost);
+      this._tone(150 * pitchBoost, 0.09, 'sine', peak * 0.8, t + 0.04, this.sfxGain, 70);
       const dur = 0.07;
-      const buf = this.ctx.createBuffer(1, Math.ceil(this.ctx.sampleRate * dur), this.ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      if (!this._noiseBuf) {
+        this._noiseBuf = this.ctx.createBuffer(1, Math.ceil(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+        const data = this._noiseBuf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      }
       const src = this.ctx.createBufferSource();
-      src.buffer = buf;
+      src.buffer = this._noiseBuf;
       const flt = this.ctx.createBiquadFilter();
       flt.type = 'bandpass';
       flt.frequency.value = 900 * pitchBoost;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.22, t);
+      g.gain.setValueAtTime(peak, t);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       src.connect(flt); flt.connect(g); g.connect(this.sfxGain);
+      this._activeVoices += 1;
+      src.onended = () => { this._activeVoices = Math.max(0, this._activeVoices - 1); };
       src.start(t);
     }
 
-    playTransformRoar(mult) {
-      if (!this.ctx || this.muted) return;
+    // Transform roar, same step as banner/shake/ring in _levelUp.
+    // Lv8: three heads roar staggered 70ms apart (matches the three
+    // heads appearing). Lv9: pack howl — main roar plus two shadow
+    // howls answering, louder than Lv8 but below human transform.
+    playTransformRoar(level) {
+      const lv = level || 2;
+      const peak = lv >= 9 ? JB.AUDIO_LAYERS.transformLv9
+        : (lv >= 8 ? JB.AUDIO_LAYERS.transformLv8 : (lv >= 6 ? 0.24 : 0.20));
+      if (!this._gate('transform-' + lv, 0.5, peak)) return;
       const t = this.ctx.currentTime;
-      const m = mult || 1;
-      this._tone(110, 0.75, 'sawtooth', 0.28 * m, t, this.sfxGain, 55, 650);
-      this._tone(165, 0.65, 'square', 0.12 * m, t + 0.04, this.sfxGain, 82, 900);
-      this._tone(330, 0.50, 'sine', 0.14 * m, t + 0.10, this.sfxGain, 220);
+      this._tone(110, 0.75, 'sawtooth', peak, t, this.sfxGain, 55, 650);
+      this._tone(165, 0.65, 'square', peak * 0.45, t + 0.04, this.sfxGain, 82, 900);
+      this._tone(330, 0.50, 'sine', peak * 0.5, t + 0.10, this.sfxGain, 220);
+      if (lv >= 8) {
+        this._tone(98, 0.7, 'sawtooth', peak * 0.7, t + 0.07, this.sfxGain, 49, 560);
+        this._tone(131, 0.65, 'sawtooth', peak * 0.6, t + 0.14, this.sfxGain, 65, 620);
+      }
+      if (lv >= 9) {
+        this._tone(82, 0.55, 'sawtooth', 0.12, t + 0.22, this.sfxGain, 48, 420);
+        this._tone(74, 0.55, 'sawtooth', 0.10, t + 0.34, this.sfxGain, 44, 400);
+      }
     }
 
     playShadowGrowl() {
-      if (!this.ctx || this.muted) return;
+      // Gated: the Lv9 first split spawns 3 wolves in one step and
+      // later wolves arrive singly — one growl per interval either way.
+      if (!this._gate('shadowGrowl', 0.28, 0.14)) return;
       const t = this.ctx.currentTime;
       const jitter = 0.85 + Math.random() * 0.3;
-      this._tone(82 * jitter, 0.42, 'sawtooth', 0.16, t, this.sfxGain, 48, 420);
-      this._tone(123 * jitter, 0.34, 'square', 0.07, t + 0.03, this.sfxGain, 62, 560);
+      this._tone(82 * jitter, 0.42, 'sawtooth', 0.14, t, this.sfxGain, 48, 420);
+      this._tone(123 * jitter, 0.34, 'square', 0.06, t + 0.03, this.sfxGain, 62, 560);
     }
 
+    // Lv10 human transform: loudest layer in the game, one long
+    // rising chord synced with the flash/freeze. It replaces (never
+    // stacks with) the transform roar — see _levelUp.
     playHumanTransform() {
-      if (!this.ctx || this.muted) return;
+      if (!this._gate('humanTransform', 1.0, JB.AUDIO_LAYERS.humanTransform)) return;
       const t = this.ctx.currentTime;
-      this._tone(523.25, 0.9, 'sine', 0.16, t, this.sfxGain);
-      this._tone(783.99, 0.9, 'sine', 0.13, t + 0.12, this.sfxGain);
-      this._tone(1046.5, 1.1, 'triangle', 0.12, t + 0.24, this.sfxGain);
+      const peak = JB.AUDIO_LAYERS.humanTransform;
+      this._tone(82, 1.2, 'sine', peak * 0.55, t, this.sfxGain, 41);
+      this._tone(523.25, 0.9, 'sine', peak * 0.6, t, this.sfxGain);
+      this._tone(783.99, 0.9, 'sine', peak * 0.5, t + 0.12, this.sfxGain);
+      this._tone(1046.5, 1.1, 'triangle', peak, t + 0.24, this.sfxGain);
+      this._tone(1568, 0.8, 'sine', 0.10, t + 0.38, this.sfxGain);
     }
 
     playLevelUpConfirm() {
-      if (!this.ctx || this.muted) return;
+      if (!this._gate('levelUpConfirm', 0.12, 0.20)) return;
       const t = this.ctx.currentTime;
       this._tone(392, 0.14, 'triangle', 0.20, t, this.sfxGain);
       this._tone(587.33, 0.22, 'sine', 0.22, t + 0.08, this.sfxGain);
     }
 
     playHitThud() {
-      if (!this.ctx || this.muted) return;
+      if (!this._gate('hitThud', 0.12, 0.20)) return;
       const t = this.ctx.currentTime;
-      this._tone(105, 0.13, 'sine', 0.25, t, this.sfxGain, 42);
+      this._tone(105, 0.13, 'sine', 0.20, t, this.sfxGain, 42);
     }
   }
 
@@ -20193,7 +20337,7 @@
       };
       this.spawnRing(e.x, e.y, 90, tpl.accent, 0.6);
       this.spawnParticles(e.x, e.y, tpl.accent, 22, 190, 0.55);
-      this.audio.playShadowGrowl();
+      this.audio.playEliteSpawn(tpl.trait);
       return e;
     }
 
@@ -20482,6 +20626,7 @@
         enemy.hitSlowTimer = 0.12;
       }
       this.spawnParticles(enemy.x, enemy.y, '#e8dcc8', 3, 90, 0.22);
+      this.audio.playHit(!!enemy.elite, isCrit);
       if (isCrit) {
         this.floatingTexts.push({
           x: enemy.x + (Math.random() - 0.5) * 16,
@@ -20798,7 +20943,9 @@
         this.addShake(0.22, 5);
         this.spawnRing(p.x, p.y, 170, '#d4a948', 0.6);
         this.spawnParticles(p.x, p.y, '#c92a2a', 34, 250, 0.7);
-        this.audio.playTransformRoar(p.level >= 10 ? 1.8 : (p.level >= 9 ? 1.5 : (p.level >= 6 ? 1.2 : 1.0)));
+        // Lv10 already sounded the human chord above; roaring as well
+        // stacked two loudest-layer sounds in one frame.
+        if (p.level < JB.LEVELS.length) this.audio.playTransformRoar(p.level);
         this.audio.setMusicState(p.level);
       } else {
         this.spawnRing(p.x, p.y, 110, '#38b87c', 0.45);
@@ -21042,6 +21189,7 @@
         headTimers: p.charState.headTimers.map((t) => Math.round(t * 100) / 100),
         headFireLog: p.charState.headFireLog.slice(),
         evolveLog: this.evolveLog.slice(),
+        audio: this.audio.audioStats(),
       };
     }
 
