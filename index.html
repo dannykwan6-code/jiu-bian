@@ -93,7 +93,7 @@
 
 <div id="hud" class="hidden">
   <div class="hud-tl">
-    <div id="hudLevel" class="level-badge">幼狼</div>
+    <div id="hudLevel" class="level-badge">白狼幼崽</div>
     <div class="bar-wrap"><div id="hpFill" class="bar-fill-hp" style="width:100%"></div><div id="hpText" class="bar-text">100 / 100</div></div>
     <div class="bar-wrap xp"><div id="xpFill" class="bar-fill-xp" style="width:0%"></div></div>
     <div id="hudTraits" class="hud-traits"></div>
@@ -187,13 +187,13 @@
   // scale: permanent body size, +~9% every level (cap MAX_PLAYER_SCALE).
   JB.LEVELS = [
     { level: 1, xp: 0,   formIndex: 0, scale: 1.000, hp: 100, dmg: 13, projectiles: 1 },
-    { level: 2, xp: 38,  formIndex: 1, scale: 1.092, hp: 125, dmg: 16, projectiles: 2, transform: true, banner: '小進化 · 野狼' },
-    { level: 3, xp: 95,  formIndex: 1, scale: 1.191, hp: 150, dmg: 20, projectiles: 2 },
-    { level: 4, xp: 175,  formIndex: 2, scale: 1.299, hp: 195, dmg: 26, projectiles: 3, transform: true, banner: '一變：血狼' },
-    { level: 5, xp: 280, formIndex: 2, scale: 1.415, hp: 235, dmg: 27, projectiles: 3 },
-    { level: 6, xp: 420, formIndex: 3, scale: 1.541, hp: 290, dmg: 34, projectiles: 4, transform: true, banner: '二變：雙首妖狼' },
-    { level: 7, xp: 590, formIndex: 3, scale: 1.677, hp: 345, dmg: 42, projectiles: 4 },
-    { level: 8, xp: 790, formIndex: 4, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '三變：三首妖狼' },
+    { level: 2, xp: 38,  formIndex: 0, scale: 1.092, hp: 125, dmg: 16, projectiles: 2, transform: true, banner: '牙變 · 白狼幼崽' },
+    { level: 3, xp: 95,  formIndex: 0, scale: 1.191, hp: 150, dmg: 20, projectiles: 2, transform: true, banner: '脊變 · 白狼幼崽' },
+    { level: 4, xp: 175,  formIndex: 1, scale: 1.299, hp: 195, dmg: 26, projectiles: 3, transform: true, banner: '進化 · 噬月血狼' },
+    { level: 5, xp: 280, formIndex: 1, scale: 1.415, hp: 235, dmg: 27, projectiles: 3, transform: true, banner: '氣變 · 噬月血狼' },
+    { level: 6, xp: 420, formIndex: 2, scale: 1.541, hp: 290, dmg: 34, projectiles: 4, transform: true, banner: '進化 · 雙首妖狼' },
+    { level: 7, xp: 590, formIndex: 2, scale: 1.677, hp: 345, dmg: 42, projectiles: 4, transform: true, banner: '魂變 · 雙首妖狼' },
+    { level: 8, xp: 790, formIndex: 3, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 三首妖狼' },
     // Lv9 XP: cumulative thresholds 0/38/95/175/280/420/590/790 have
     // per-level deltas 38/57/80/105/140/170/200; the last two delta
     // increments are +30/+30, so the next delta is 230 -> 790+230=1020.
@@ -202,9 +202,49 @@
     // still opens. Lv10 XP continues the delta tail 200->230->260, so
     // 1020+260=1280; it also needs 30s of pack battle (dual gate in
     // _gainXp/_update), then the human-form victory. Stats unchanged.
-    { level: 9, xp: 1020, formIndex: 5, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '四變：群狼妖' },
-    { level: 10, xp: 1280, formIndex: 6, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '五變：化形為人' },
+    { level: 9, xp: 1020, formIndex: 4, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 群狼妖' },
+    { level: 10, xp: 1280, formIndex: 5, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 化形為人' },
   ];
+
+  // Nine forms (P2 visual): Lv1-5 + Lv6-7 + Lv8 + Lv9 + Lv10.
+  // Growth nodes: 3 visual nodes per level at 1/4, 2/4, 3/4 of the XP
+  // span to the next level. Pure function of (level, xp); never feeds
+  // damage / hp / speed / cooldown / XP curve.
+  JB.growthNode = function (level, xp) {
+    if (level < 1 || level >= JB.LEVELS.length) return 0;
+    const cur = JB.LEVELS[level - 1].xp, next = JB.LEVELS[level].xp;
+    const f = (xp - cur) / (next - cur);
+    return f >= 0.75 ? 3 : (f >= 0.5 ? 2 : (f >= 0.25 ? 1 : 0));
+  };
+  JB.growthNodeXp = function (level, node) {
+    const cur = JB.LEVELS[level - 1].xp, next = JB.LEVELS[level].xp;
+    return cur + (next - cur) * node / 4;
+  };
+
+  // Six visual anchors + nine accumulating modules (Gemini spec, P2
+  // revision). Anchors decide silhouette/head count; modules unlock by
+  // level and are NEVER replaced by later unlocks -- the Lv table lists
+  // what is new/strengthened, earlier modules stay visible.
+  // Palette: ink #0B0C10, frost #F2F5F8, blood #C81919, jade #1FA374,
+  // demon purple #7B3FE4, old gold #C6922B, moon gold #F6E8B1.
+  JB.PALETTE = { ink: '#0B0C10', frost: '#F2F5F8', blood: '#C81919',
+    jade: '#1FA374', purple: '#7B3FE4', gold: '#C6922B', moon: '#F6E8B1' };
+  JB.ANCHORS = ['白狼幼崽', '噬月血狼', '雙首妖狼', '三首妖狼', '群狼妖', '化形為人'];
+  JB.MODULE_UNLOCK = { qi: 1, ya: 2, ji: 3, tong: 4, yue: 4, hun: 7, wang: 8, qun: 9, ren: 10 };
+  JB.MODULE_NAMES = { qi: '氣變', ya: '牙變', ji: '脊變', tong: '瞳變', yue: '月變',
+    hun: '魂變', wang: '王變', qun: '群變', ren: '人變' };
+  JB.modulesForLevel = function (level) {
+    const out = {};
+    for (const k in JB.MODULE_UNLOCK) out[k] = level >= JB.MODULE_UNLOCK[k];
+    return out;
+  };
+  // HUD display: anchor name + newest module hint (Lv2/Lv3 stay cub).
+  JB.formDisplay = function (level) {
+    const lv = Math.max(1, Math.min(10, level));
+    const anchorName = JB.ANCHORS[JB.LEVELS[lv - 1].formIndex];
+    const hint = { 2: '牙變', 3: '牙變·脊變', 5: '氣變', 7: '魂變' }[lv];
+    return hint ? anchorName + ' · ' + hint : anchorName;
+  };
 
   // Two base enemy types (villager / hound) plus three behaviour types
   // (P1): ranged keeps distance, fast dashes with a wind-up, heavy
@@ -284,7 +324,7 @@
     {
       id: 'wolf',
       name: '狼',
-      forms: ['幼狼', '野狼', '血狼', '雙首妖狼', '三首妖狼', '群狼妖', '化形為人'],
+      forms: ['白狼幼崽', '噬月血狼', '雙首妖狼', '三首妖狼', '群狼妖', '化形為人'],
       statMultipliers: { hp: 1.0, speed: 1.0, dmg: 1.0 },
 
       initState(player) {
@@ -390,7 +430,7 @@
               radius: 9, dmg, pierce: 1, life: 0.95,
               // 炎噬 trait: main-body attacks burn; shadow wolves unchanged.
               color: (player.traits && player.traits.includes('yanshi'))
-                ? '#ff7a1a' : (player.formIndex >= 2 ? '#ff4757' : '#f0b865'),
+                ? '#ff7a1a' : (player.level >= 4 ? '#ff4757' : '#f0b865'),
               traitFire: !!(player.traits && player.traits.includes('yanshi')),
               kind: 'clawWave',
               headIndex: head,
@@ -842,23 +882,23 @@
     // or blood-meat crystals (upgrade UI is DOM above the canvas).
     _drawShadowWolves(ctx, engine) {
       for (const sw of engine.shadowWolves) {
-        const r = 17 * 1.05;
+        const r = 17 * 0.92;
         ctx.save();
         ctx.translate(sw.x, sw.y);
         const flash = sw.flashTimer > 0;
-        ctx.globalAlpha = flash ? 0.9 : 0.55;
+        ctx.globalAlpha = flash ? 0.85 : 0.42;
         // Blood-mist aura + spawn flash.
         const auraR = r * (flash ? 2.4 : 1.7);
         const aura = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, auraR);
-        aura.addColorStop(0, flash ? 'rgba(255,120,140,0.55)' : 'rgba(150,80,220,0.30)');
-        aura.addColorStop(1, 'rgba(120,40,160,0)');
+        aura.addColorStop(0, flash ? 'rgba(255,120,140,0.5)' : 'rgba(123,63,228,0.30)');
+        aura.addColorStop(1, 'rgba(123,63,228,0)');
         ctx.fillStyle = aura;
         ctx.beginPath(); ctx.arc(0, 0, auraR, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.beginPath(); ctx.ellipse(0, r * 0.72, r * 1.15, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
         ctx.rotate(sw.angle);
-        const body = flash ? '#e8d8ff' : '#2c1a3e';
-        const mane = flash ? '#ffffff' : '#8f5fd0';
+        const body = flash ? '#e8d8ff' : '#241238';
+        const mane = flash ? '#ffffff' : '#7B3FE4';
         // Tail, legs, body, ears, skull, muzzle, fangs, glowing eyes.
         ctx.fillStyle = body; ctx.strokeStyle = mane; ctx.lineWidth = 1.8;
         ctx.beginPath();
@@ -1373,10 +1413,11 @@
 
     _drawPlayer(ctx, engine) {
       const p = engine.player;
+      const PAL = JB.PALETTE;
       // Faint devour ring (one cue among several, not the only one).
       const devourR = JB.CONFIG.DEVOUR_RADIUS * (1 + p.stats.devourRadiusPct);
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 90, 90, 0.20)';
+      ctx.strokeStyle = 'rgba(200, 25, 25, 0.20)';
       ctx.lineWidth = 1.6;
       ctx.setLineDash([8, 10]);
       ctx.beginPath();
@@ -1386,24 +1427,26 @@
 
       ctx.save();
       ctx.translate(p.x, p.y);
-      // Devour pulse: spring offset peaking ~4.3%, smooth rise and fall.
       const pulse = 1 + Math.max(-0.012, Math.min(JB.CONFIG.DEVOUR_PULSE_MAX, p.pulseOffset || 0));
       const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse;
       const level = Math.max(1, Math.min(10, p.level));
-
-      // One distinct look per level, so every level-up visibly changes the
-      // wolf (body / mane / accent / aura), not only transform levels.
+      const mod = JB.modulesForLevel(level);
+      const gNode = JB.growthNode(level, p.xp);
+      const t = engine.time;
+      // Anchor looks, locked palette only. Lv1-3 frost cub, Lv4-5 ink/
+      // blood moon-devourer, Lv6-7 ink with jade/blood dual accents,
+      // Lv8-9 ink/purple/gold, Lv10 moon-gold human.
       const looks = [
-        { body: '#454052', mane: '#8a7f9e', accent: '#cbb7e8', aura: '150,130,190' },
-        { body: '#4d3a33', mane: '#b07a52', accent: '#e8b07d', aura: '200,140,80' },
-        { body: '#573038', mane: '#c65a4a', accent: '#ff9a7a', aura: '220,110,80' },
-        { body: '#6e222a', mane: '#e0483e', accent: '#ff7a5c', aura: '230,60,50' },
-        { body: '#7d1a28', mane: '#ff5a4d', accent: '#ffb199', aura: '255,70,60' },
-        { body: '#3f4f6e', mane: '#a9c6e8', accent: '#d9e6ff', aura: '140,180,230' },
-        { body: '#38365c', mane: '#8f9fe8', accent: '#c9d4ff', aura: '130,150,240' },
-        { body: '#671a26', mane: '#d4a948', accent: '#f5d061', aura: '230,180,80' },
-        { body: '#2a1430', mane: '#c94fd0', accent: '#e8b8ff', aura: '190,90,255' },
-        { body: '#4a3418', mane: '#ffe9a8', accent: '#ffffff', aura: '255,225,150' },
+        { body: PAL.frost, mane: '#c9d4dc', accent: PAL.jade, aura: '31,163,116' },
+        { body: PAL.frost, mane: '#c9d4dc', accent: PAL.jade, aura: '31,163,116' },
+        { body: PAL.frost, mane: '#b9c8d2', accent: PAL.jade, aura: '31,163,116' },
+        { body: '#211318', mane: '#4a0d13', accent: PAL.moon, aura: '200,25,25' },
+        { body: '#211318', mane: '#4a0d13', accent: PAL.moon, aura: '200,25,25' },
+        { body: '#171c22', mane: '#123528', accent: PAL.blood, aura: '31,163,116' },
+        { body: '#171c22', mane: '#123528', accent: PAL.blood, aura: '31,163,116' },
+        { body: '#1a1426', mane: '#2a1845', accent: PAL.gold, aura: '123,63,228' },
+        { body: '#1a1426', mane: '#2a1845', accent: PAL.gold, aura: '123,63,228' },
+        { body: '#241c10', mane: PAL.moon, accent: PAL.gold, aura: '246,232,177' },
       ];
       const look = looks[level - 1];
       const hurtFlash = p.flashTimer > 0;
@@ -1411,14 +1454,27 @@
       const bodyCol = hurtFlash ? '#ffffff' : (devourFlash ? '#ff8a7a' : look.body);
       const maneCol = hurtFlash || devourFlash ? '#ffffff' : look.mane;
       const accentCol = hurtFlash || devourFlash ? '#ffffff' : look.accent;
+      const inkLine = level <= 3 ? PAL.ink : maneCol;
+      // Anchor silhouette params: cub short/round/big-head, blood wolf
+      // elongated 1.35x leaning forward, multi-head wide shoulders.
+      const cub = level <= 3;
+      const shape = cub
+        ? { len: 0.8, wid: 0.68, headX: 0.52, headR: 0.54, muzzle: 1.14, ear: 0.8, tail: 0.62 }
+        : level <= 5
+          ? { len: 1.14, wid: 0.52, headX: 0.8, headR: 0.44, muzzle: 1.64, ear: 0.98, tail: 1.05 }
+          : { len: 1.02, wid: 0.72, headX: 0.72, headR: 0.46, muzzle: 1.56, ear: 0.95, tail: 1.0 };
+      const speed = Math.hypot(p.vx, p.vy);
+      const moving = Math.min(1, speed / 170);
+      // Fire recency drives local attack-arc visuals only (no判定 change).
+      const cs = p.charState || {};
+      const fireAge = t - Math.max(...(cs.headLastFireAt || [-10]));
+      const fireK = fireAge < 0.28 ? 1 - fireAge / 0.28 : 0;
 
-      // Ground shadow (elongated, follows the wolf silhouette).
+      // Ground shadow.
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.beginPath(); ctx.ellipse(-r * 0.1, r * 0.78, r * 1.3, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-r * 0.1, r * 0.78, r * 1.3 * shape.len, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
 
-      // Blood-boil glow at combo x10: one brief red burst around the wolf,
-      // bright at the centre of the burst and fading out, never covering
-      // the middle of the battlefield.
+      // Blood-boil glow (accepted, unchanged).
       if (p.bloodBoilGlowTimer > 0) {
         const gt = Math.min(1, p.bloodBoilGlowTimer / JB.CONFIG.BLOOD_BOIL_GLOW_DURATION);
         const expand = 1 - gt;
@@ -1432,13 +1488,9 @@
         ctx.strokeStyle = `rgba(255, 60, 50, ${0.8 * gt})`;
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(0, 0, r * (1.3 + 0.95 * expand), 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = `rgba(255, 140, 120, ${0.5 * gt})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(0, 0, r * (1.05 + 0.7 * expand), 0, Math.PI * 2); ctx.stroke();
       }
 
-      // Trait visuals: 鐵軀 steel segment ring (flashes on hit),
-      // 炎噬 ember aura. Drawn under the body, never covering it.
+      // Trait visuals (accepted): iron ring / flame aura, under body.
       if (p.traits && p.traits.includes('tiequ')) {
         const armorFlash = p.armorFlashTimer > 0;
         ctx.save();
@@ -1447,7 +1499,7 @@
         ctx.shadowBlur = armorFlash ? 18 : 7;
         ctx.lineWidth = armorFlash ? 4.5 : 3;
         for (let k = 0; k < 6; k++) {
-          const a0 = engine.time * 0.9 + k * (Math.PI / 3);
+          const a0 = t * 0.9 + k * (Math.PI / 3);
           ctx.beginPath();
           ctx.arc(0, 0, r * 1.42, a0, a0 + Math.PI / 3 - 0.16);
           ctx.stroke();
@@ -1462,158 +1514,402 @@
         ctx.beginPath(); ctx.arc(0, 0, r * 2.0, 0, Math.PI * 2); ctx.fill();
       }
 
-      // Aura halo, tinted by level.
-      const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.85);
-      halo.addColorStop(0, `rgba(${look.aura}, 0.30)`);
+      // Soft aura halo (local, low alpha: never covers enemies/crystals).
+      const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.8);
+      halo.addColorStop(0, `rgba(${look.aura}, ${cub ? 0.16 : 0.28})`);
       halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo;
-      ctx.beginPath(); ctx.arc(0, 0, r * 1.85, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, r * 1.8, 0, Math.PI * 2); ctx.fill();
 
-      // Aura rings unlock as the wolf grows: one from Lv3, a second,
-      // counter-rotating, from Lv6.
-      if (level >= 3) {
+      // Growth-node overlays (visual only, local radius cap ~2.1r).
+      if (level <= 8 && gNode >= 1) {
         ctx.save();
-        ctx.strokeStyle = accentCol;
-        ctx.globalAlpha = 0.4;
-        ctx.lineWidth = 1.8;
-        ctx.setLineDash([10, 7]);
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.52, engine.time * 1.4, engine.time * 1.4 + Math.PI * 2);
-        ctx.stroke();
+        ctx.strokeStyle = accentCol; ctx.shadowColor = accentCol; ctx.shadowBlur = 7;
+        ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        for (let k = 0; k < 4; k++) {
+          const a = t * 0.9 + k * (Math.PI / 2) + 0.4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3);
+          ctx.lineTo(Math.cos(a) * r * 1.52, Math.sin(a) * r * 1.52);
+          ctx.stroke();
+        }
         ctx.restore();
       }
-      if (level >= 6) {
+      if (level <= 8 && gNode >= 2) {
         ctx.save();
-        ctx.strokeStyle = maneCol;
-        ctx.globalAlpha = 0.32;
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([4, 9]);
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.78, -engine.time * 1.1, -engine.time * 1.1 + Math.PI * 2);
-        ctx.stroke();
+        ctx.fillStyle = accentCol; ctx.shadowColor = accentCol; ctx.shadowBlur = 8;
+        for (let k = 0; k < 3; k++) {
+          const a = t * 2.2 + k * (Math.PI * 2 / 3);
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * r * 1.56, Math.sin(a) * r * 1.56, Math.max(2.4, r * 0.11), 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
-      if (level >= 9) {
-        // Fourth, violet pack ring from Lv9 群狼妖 (kept at Lv10).
+      if (level <= 8 && gNode >= 3) {
         ctx.save();
-        ctx.strokeStyle = accentCol;
-        ctx.globalAlpha = 0.22;
-        ctx.lineWidth = 1.3;
-        ctx.setLineDash([16, 12]);
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 2.26, -engine.time * 0.6, -engine.time * 0.6 + Math.PI * 2);
-        ctx.stroke();
+        ctx.strokeStyle = accentCol; ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        for (let k = 0; k < 3; k++) {
+          const a0 = -t * 3.1 + k * (Math.PI * 2 / 3);
+          ctx.beginPath(); ctx.arc(0, 0, r * 1.86, a0, a0 + 1.15); ctx.stroke();
+        }
         ctx.restore();
       }
-      if (level >= 8) {
-        // Third aura ring for the three-headed form (kept at Lv9+).
+      if (level === 9) {
+        // Pack pips + 30s arc (accepted, slightly tighter radius).
         ctx.save();
-        ctx.strokeStyle = accentCol;
-        ctx.globalAlpha = 0.26;
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([2, 11]);
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 2.02, engine.time * 0.8, engine.time * 0.8 + Math.PI * 2);
-        ctx.stroke();
+        const wolves = Math.min(6, engine.shadowWolves.length);
+        for (let k = 0; k < 6; k++) {
+          const a0 = -Math.PI / 2 + k * (Math.PI / 3) + 0.07;
+          ctx.strokeStyle = k < wolves ? PAL.purple : 'rgba(123,63,228,0.25)';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(0, 0, r * 2.32, a0, a0 + Math.PI / 3 - 0.14); ctx.stroke();
+        }
+        const frac = Math.min(1, engine.packBattleTime / 30);
+        ctx.strokeStyle = PAL.moon; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(0, 0, r * 2.52, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
 
       ctx.rotate(p.angle);
-      const speed = Math.hypot(p.vx, p.vy);
-      const trot = Math.sin(engine.time * (6 + speed / 26)) * Math.min(1, speed / 170);
-      const wag = Math.sin(engine.time * 5.2) * 0.09;
+      // Lv1 cub breathing scale(1.0, 0.98); Lv2 move-accel is animation
+      // only (lean/stretch while moving, speed value untouched).
+      if (cub) {
+        const breathe = 1 - 0.02 * (0.5 + 0.5 * Math.sin(t * 3.2));
+        const lean = level >= 2 ? 1 + 0.05 * moving : 1;
+        ctx.scale(lean, breathe / lean);
+      }
+      const trot = Math.sin(t * (6 + speed / 26)) * moving;
+      const wag = Math.sin(t * 5.2) * 0.09;
 
-      // Bushy tail, bigger and bushier every level.
+      // ---- z2 module: 氣變 streamers behind body (local) ----
+      if (mod.qi) {
+        const qiCol = level <= 3 ? PAL.jade : (level <= 5 ? PAL.blood : (level <= 7 ? PAL.jade : PAL.purple));
+        const lines = level === 1 ? 2 : (level <= 3 ? 3 : 4);
+        const lenK = level === 1 ? 0.7 : (level === 5 ? 1.5 : (level >= 6 ? 0.9 : 1.0));
+        ctx.save();
+        ctx.strokeStyle = qiCol; ctx.lineCap = 'round';
+        for (let k = 0; k < lines; k++) {
+          const side = (k - (lines - 1) / 2) * 0.34;
+          const ph = Math.sin(t * 6 + k * 1.7) * r * 0.12;
+          ctx.globalAlpha = (level === 1 ? 0.35 : 0.55) * (0.5 + 0.5 * moving) + 0.12;
+          ctx.lineWidth = Math.max(1.6, r * 0.09);
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.55 * shape.len, side * r);
+          ctx.quadraticCurveTo(-r * 1.15 * lenK, side * r * 1.7 + ph,
+            -r * (1.5 + 0.35 * Math.sin(t * 4 + k)) * lenK, side * r * 2.1 - ph);
+          ctx.stroke();
+        }
+        // Lv5+ black-red trail particles (drawn, local, no gameplay spawn).
+        if (level >= 5 && level <= 9) {
+          ctx.fillStyle = PAL.blood;
+          for (let k = 0; k < 6; k++) {
+            const fx = -r * (1.0 + ((t * 1.4 + k / 6) % 1) * 1.1);
+            const fy = Math.sin(t * 5 + k * 2.4) * r * 0.55;
+            ctx.globalAlpha = 0.5 * (1 - ((t * 1.4 + k / 6) % 1));
+            ctx.beginPath(); ctx.arc(fx, fy, Math.max(1.6, r * 0.07), 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // ---- z2 module: 王變 halo/crown behind body (Lv8+, local) ----
+      if (mod.wang && level <= 9) {
+        ctx.save();
+        ctx.strokeStyle = PAL.gold; ctx.globalAlpha = 0.38; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 1.72, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 0.35;
+        ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 1.56, 0, Math.PI * 2); ctx.stroke();
+        // Crown spikes on the halo top arc.
+        ctx.fillStyle = PAL.gold; ctx.globalAlpha = 0.8;
+        for (let k = -2; k <= 2; k++) {
+          const a = -Math.PI / 2 + k * 0.34;
+          const bx = r * 0.15 + Math.cos(a) * r * 1.72, by = Math.sin(a) * r * 1.72;
+          ctx.beginPath();
+          ctx.moveTo(bx - r * 0.09, by);
+          ctx.lineTo(bx + Math.cos(a) * r * 0.3, by + Math.sin(a) * r * 0.3);
+          ctx.lineTo(bx + r * 0.09, by);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // ---- z2 module: 魂變 Lv7 transient head-shadow + roar afterimage
+      // (never a full shadow wolf; Lv8-9 small soul flames) ----
+      if (mod.hun && level >= 7 && level <= 9) {
+        ctx.save();
+        if (level === 7) {
+          // Two translucent head shadows trailing the real heads.
+          ctx.globalAlpha = 0.16 + 0.22 * fireK;
+          ctx.fillStyle = PAL.jade;
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.ellipse(r * 0.34, sgn * r * 0.78, r * 0.42, r * 0.36, sgn * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(r * 0.55, sgn * r * 0.62);
+            ctx.lineTo(r * 1.02, sgn * r * 0.95);
+            ctx.lineTo(r * 0.6, sgn * r * 1.02);
+            ctx.closePath(); ctx.fill();
+          }
+          // Double roar arcs on fire.
+          if (fireK > 0) {
+            ctx.strokeStyle = PAL.jade; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+            for (const sgn of [-1, 1]) for (let k = 0; k < 2; k++) {
+              ctx.globalAlpha = 0.55 * fireK;
+              ctx.beginPath();
+              ctx.arc(r * 1.05, sgn * r * 0.85, r * (0.42 + k * 0.3 + (1 - fireK) * 0.35),
+                sgn * 0.62 - 0.7, sgn * 0.62 + 0.7);
+              ctx.stroke();
+            }
+          }
+        } else {
+          // Soul flames beside the body (Lv9 stronger).
+          const flames = level === 9 ? 3 : 2;
+          for (let k = 0; k < flames; k++) {
+            const a = t * 1.6 + k * (Math.PI * 2 / flames);
+            const fx = Math.cos(a) * r * 1.62, fy = Math.sin(a) * r * 1.62;
+            ctx.globalAlpha = 0.75;
+            ctx.fillStyle = k % 2 ? PAL.jade : PAL.moon;
+            ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.moveTo(fx, fy - r * 0.3);
+            ctx.quadraticCurveTo(fx + r * 0.2, fy, fx, fy + r * 0.22);
+            ctx.quadraticCurveTo(fx - r * 0.2, fy, fx, fy - r * 0.3);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      if (level >= 10) {
+        // ---- 人變: upright human, white hair, wolf ears, moon mark,
+        // gold 天輪, three orbiting wolf souls. Victory/form only. ----
+        ctx.save();
+        ctx.rotate(-p.angle); // stand upright regardless of facing
+        const hs = r * 1.15;
+        // 天輪: concentric gold rings + star ticks.
+        ctx.strokeStyle = PAL.gold; ctx.globalAlpha = 0.8; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(0, -hs * 0.1, hs * 1.55, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 0.45; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(0, -hs * 0.1, hs * 1.38, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = PAL.moon;
+        for (let k = 0; k < 8; k++) {
+          const a = t * 0.5 + k * Math.PI / 4;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * hs * 1.55, -hs * 0.1 + Math.sin(a) * hs * 1.55, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Three wolf souls orbiting.
+        for (let k = 0; k < 3; k++) {
+          const a = t * 1.9 + k * (Math.PI * 2 / 3);
+          const sx = Math.cos(a) * hs * 1.28, sy = -hs * 0.1 + Math.sin(a) * hs * 1.28;
+          ctx.save();
+          ctx.translate(sx, sy); ctx.rotate(a + Math.PI / 2);
+          ctx.globalAlpha = 0.9; ctx.fillStyle = PAL.jade;
+          ctx.shadowColor = PAL.jade; ctx.shadowBlur = 12;
+          ctx.beginPath(); ctx.ellipse(0, 0, hs * 0.3, hs * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(hs * 0.3, 0, hs * 0.15, hs * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(hs * 0.24, sgn * hs * 0.08);
+            ctx.lineTo(hs * 0.38, sgn * hs * 0.26);
+            ctx.lineTo(hs * 0.42, sgn * hs * 0.04);
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+        }
+        // Robe silhouette, shoulders wide, waist narrow.
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = PAL.ink; ctx.strokeStyle = PAL.gold; ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-hs * 0.42, -hs * 0.42);
+        ctx.quadraticCurveTo(0, -hs * 0.58, hs * 0.42, -hs * 0.42);
+        ctx.lineTo(hs * 0.3, hs * 0.15);
+        ctx.lineTo(hs * 0.52, hs * 1.05);
+        ctx.quadraticCurveTo(0, hs * 1.22, -hs * 0.52, hs * 1.05);
+        ctx.lineTo(-hs * 0.3, hs * 0.15);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // White hair flowing + wolf ears + face.
+        ctx.fillStyle = PAL.frost;
+        ctx.beginPath();
+        ctx.moveTo(-hs * 0.3, -hs * 0.95);
+        ctx.quadraticCurveTo(-hs * 0.62, -hs * 0.2, -hs * 0.48, hs * 0.55);
+        ctx.quadraticCurveTo(-hs * 0.2, hs * 0.1, -hs * 0.16, -hs * 0.5);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(hs * 0.3, -hs * 0.95);
+        ctx.quadraticCurveTo(hs * 0.62, -hs * 0.2, hs * 0.48, hs * 0.55);
+        ctx.quadraticCurveTo(hs * 0.2, hs * 0.1, hs * 0.16, -hs * 0.5);
+        ctx.closePath(); ctx.fill();
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(sgn * hs * 0.1, -hs * 0.98);
+          ctx.lineTo(sgn * hs * 0.3, -hs * 1.34);
+          ctx.lineTo(sgn * hs * 0.36, -hs * 0.88);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.beginPath(); ctx.ellipse(0, -hs * 0.78, hs * 0.24, hs * 0.3, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#f6e8d8'; ctx.fill();
+        ctx.fillStyle = PAL.blood;
+        ctx.beginPath();
+        ctx.arc(-hs * 0.09, -hs * 0.8, 2.6, 0, Math.PI * 2);
+        ctx.arc(hs * 0.09, -hs * 0.8, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        // Moon mark on chest （月變 retained).
+        ctx.save();
+        ctx.translate(0, -hs * 0.05); ctx.rotate(Math.PI / 2);
+        ctx.fillStyle = PAL.moon; ctx.shadowColor = PAL.moon; ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, hs * 0.2, 0, Math.PI * 2);
+        ctx.arc(hs * 0.1, -hs * 0.06, hs * 0.17, 0, Math.PI * 2);
+        ctx.fill('evenodd');
+        ctx.restore();
+        ctx.restore();
+        ctx.restore();
+        return;
+      }
+
+      // ---- z1 anchor body ----
+      // Tail: cub short curled, blood wolf long flame tail.
       ctx.save();
-      ctx.translate(-r * 0.8, 0);
-      ctx.rotate(wag);
-      const tailS = 0.82 + level * 0.05;
-      ctx.scale(tailS, tailS);
-      ctx.fillStyle = bodyCol;
-      ctx.strokeStyle = maneCol;
-      ctx.lineWidth = 2;
+      ctx.translate(-r * 0.72 * shape.len, 0);
+      ctx.rotate(wag + (cub ? 0.5 : 0));
+      ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(0, -r * 0.3);
-      ctx.quadraticCurveTo(-r * 0.85, -r * 0.52, -r * 1.22, 0);
-      ctx.quadraticCurveTo(-r * 0.85, r * 0.52, 0, r * 0.3);
+      ctx.moveTo(0, -r * 0.26);
+      ctx.quadraticCurveTo(-r * 0.8 * shape.tail, -r * (cub ? 0.62 : 0.46), -r * 1.18 * shape.tail, cub ? -r * 0.3 : 0);
+      ctx.quadraticCurveTo(-r * 0.8 * shape.tail, r * 0.46, 0, r * 0.26);
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = accentCol;
       ctx.beginPath();
-      ctx.moveTo(-r * 0.82, -r * 0.26);
-      ctx.quadraticCurveTo(-r * 1.1, -r * 0.14, -r * 1.22, 0);
-      ctx.quadraticCurveTo(-r * 1.1, r * 0.14, -r * 0.82, r * 0.26);
-      ctx.quadraticCurveTo(-r * 0.94, 0, -r * 0.82, -r * 0.26);
+      ctx.moveTo(-r * 0.78 * shape.tail, -r * 0.2);
+      ctx.quadraticCurveTo(-r * 1.05 * shape.tail, -r * 0.1, -r * 1.18 * shape.tail, cub ? -r * 0.3 : 0);
+      ctx.quadraticCurveTo(-r * 1.05 * shape.tail, r * 0.18, -r * 0.78 * shape.tail, r * 0.2);
+      ctx.quadraticCurveTo(-r * 0.9 * shape.tail, 0, -r * 0.78 * shape.tail, -r * 0.2);
       ctx.fill();
       ctx.restore();
 
-      // Four legs / paws, trotting while moving.
-      ctx.fillStyle = bodyCol;
-      ctx.strokeStyle = maneCol;
-      ctx.lineWidth = 1.6;
+      // Legs (cub short).
+      ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 1.6;
+      const legSpread = cub ? 0.5 : 0.58;
       const legs = [
-        [r * 0.48, -r * 0.58, trot], [r * 0.48, r * 0.58, -trot],
-        [-r * 0.55, -r * 0.55, -trot], [-r * 0.55, r * 0.55, trot],
+        [r * 0.42 * shape.len, -r * legSpread, trot], [r * 0.42 * shape.len, r * legSpread, -trot],
+        [-r * 0.5 * shape.len, -r * (legSpread - 0.03), -trot], [-r * 0.5 * shape.len, r * (legSpread - 0.03), trot],
       ];
       for (const leg of legs) {
         ctx.beginPath();
-        ctx.ellipse(leg[0] + leg[2] * r * 0.14, leg[1], r * 0.3, r * 0.17, 0, 0, Math.PI * 2);
+        ctx.ellipse(leg[0] + leg[2] * r * 0.14, leg[1], r * (cub ? 0.24 : 0.3), r * 0.16, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
       }
+      // Lv3+ front-paw dust lines while moving （脊變伴隨塵線， local).
+      if (mod.ji && moving > 0.2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(242,245,248,0.4)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(r * 0.35 * shape.len, sgn * r * legSpread);
+          ctx.lineTo(r * 0.05, sgn * r * (legSpread + 0.14));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
-      // Neck mane ruff: more spikes and longer with every level.
-      const spikes = 4 + level;
-      const maneOuter = r * (0.78 + level * 0.045);
-      ctx.fillStyle = maneCol;
-      ctx.strokeStyle = accentCol;
-      ctx.lineWidth = 1.4;
+      // Neck mane ruff (cub: soft round ruff, few spikes).
+      const spikes = cub ? 7 : (level <= 5 ? 11 : 12);
+      const maneOuter = r * (cub ? 0.72 : 0.86 + (level - 4) * 0.03);
+      ctx.fillStyle = maneCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 1.4;
       ctx.beginPath();
       for (let i = 0; i < spikes * 2; i++) {
         const a = (i / (spikes * 2)) * Math.PI * 2;
-        const rad = i % 2 === 0 ? maneOuter : maneOuter * 0.72;
-        const mx = r * 0.28 + Math.cos(a) * rad * 0.92;
+        const rad = i % 2 === 0 ? maneOuter : maneOuter * (cub ? 0.86 : 0.72);
+        const mx = r * 0.3 * shape.len + Math.cos(a) * rad * 0.92;
         const my = Math.sin(a) * rad;
         if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
       }
       ctx.closePath(); ctx.fill(); ctx.stroke();
 
-      // Elongated wolf body: broad shoulders, tapered rear.
-      ctx.fillStyle = bodyCol;
-      ctx.strokeStyle = maneCol;
-      ctx.lineWidth = 2.2 + level * 0.12;
+      // Body.
+      ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine;
+      ctx.lineWidth = 2.2 + level * 0.1;
       ctx.beginPath();
-      ctx.moveTo(r * 0.82, 0);
-      ctx.quadraticCurveTo(r * 0.6, -r * 0.6, -r * 0.12, -r * 0.62);
-      ctx.quadraticCurveTo(-r * 0.82, -r * 0.42, -r * 0.98, 0);
-      ctx.quadraticCurveTo(-r * 0.82, r * 0.42, -r * 0.12, r * 0.62);
-      ctx.quadraticCurveTo(r * 0.6, r * 0.6, r * 0.82, 0);
+      ctx.moveTo(r * 0.82 * shape.len, 0);
+      ctx.quadraticCurveTo(r * 0.6 * shape.len, -r * shape.wid, -r * 0.12 * shape.len, -r * (shape.wid + 0.02));
+      ctx.quadraticCurveTo(-r * 0.85 * shape.len, -r * 0.42, -r * shape.len, 0);
+      ctx.quadraticCurveTo(-r * 0.85 * shape.len, r * 0.42, -r * 0.12 * shape.len, r * (shape.wid + 0.02));
+      ctx.quadraticCurveTo(r * 0.6 * shape.len, r * shape.wid, r * 0.82 * shape.len, 0);
       ctx.closePath(); ctx.fill(); ctx.stroke();
-
-      // Spine demon-marking, branching from Lv4.
-      ctx.strokeStyle = accentCol;
-      ctx.globalAlpha = 0.85;
-      ctx.lineWidth = Math.max(2, r * 0.13);
-      ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(-r * 0.72, 0); ctx.lineTo(r * 0.42, 0); ctx.stroke();
+      // Frost chest patch Lv4+ (black/white fur read at small size).
       if (level >= 4) {
-        ctx.lineWidth = Math.max(1.4, r * 0.08);
-        for (const bx of [-r * 0.45, -r * 0.12, r * 0.2]) {
+        ctx.fillStyle = 'rgba(242,245,248,0.82)';
+        ctx.beginPath();
+        ctx.ellipse(r * 0.42 * shape.len, 0, r * 0.34, r * shape.wid * 0.62, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Spine line + branching marks Lv4+ (retained afterwards).
+      if (level >= 4) {
+        ctx.strokeStyle = level <= 5 ? PAL.blood : (level >= 8 ? PAL.purple : PAL.jade); ctx.globalAlpha = 0.8;
+        ctx.lineWidth = Math.max(1.4, r * 0.08); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-r * 0.72 * shape.len, 0); ctx.lineTo(r * 0.42 * shape.len, 0); ctx.stroke();
+        ctx.lineWidth = Math.max(1.3, r * 0.07);
+        for (const bx of [-0.45, -0.12, 0.2]) {
           ctx.beginPath();
-          ctx.moveTo(bx, 0); ctx.lineTo(bx - r * 0.22, -r * 0.34);
-          ctx.moveTo(bx, 0); ctx.lineTo(bx - r * 0.22, r * 0.34);
+          ctx.moveTo(r * bx * shape.len, 0); ctx.lineTo(r * (bx - 0.2) * shape.len, -r * 0.32);
+          ctx.moveTo(r * bx * shape.len, 0); ctx.lineTo(r * (bx - 0.2) * shape.len, r * 0.32);
           ctx.stroke();
         }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
 
-      // One wolf head (horns, ears, skull, muzzle, fangs, eyes),
-      // drawn once before Lv6, twice at Lv6-7, three times from Lv8.
+      // ---- z2 module: 脊變 sawtooth spine (Lv3 micro 3 spikes, grows) ----
+      if (mod.ji) {
+        const count = level === 3 ? 3 : (level <= 5 ? 5 : 6);
+        const spikeH = r * (level === 3 ? 0.2 : (level >= 8 ? 0.44 : 0.34)) * (1 + gNode * 0.08);
+        ctx.fillStyle = level <= 3 ? '#b9c8d2' : maneCol;
+        ctx.strokeStyle = level >= 8 ? PAL.purple : inkLine;
+        ctx.lineWidth = 1.3;
+        for (let i = 0; i < count; i++) {
+          const bx = (-0.62 + i * (1.0 / Math.max(1, count - 1))) * shape.len;
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(r * bx, sgn * r * 0.3);
+            ctx.lineTo(r * (bx - 0.14), sgn * (r * 0.3 + spikeH));
+            ctx.lineTo(r * (bx + 0.13), sgn * r * 0.36);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+        }
+      }
+
+      // ---- z2 module: 月變 chest crescent (Lv4+, retained, Lv9 stronger) ----
+      if (mod.yue) {
+        ctx.save();
+        ctx.translate(r * 0.34 * shape.len, 0);
+        ctx.rotate(Math.PI / 2);
+        const moonR = r * (level >= 9 ? 0.42 : level >= 5 ? 0.36 : 0.3);
+        ctx.fillStyle = PAL.moon;
+        ctx.shadowColor = PAL.moon;
+        ctx.shadowBlur = level >= 5 ? 14 : 9;
+        ctx.beginPath();
+        ctx.arc(0, 0, moonR, 0, Math.PI * 2);
+        ctx.arc(moonR * 0.5, -moonR * 0.32, moonR * 0.85, 0, Math.PI * 2);
+        ctx.fill('evenodd');
+        ctx.restore();
+        if (level >= 9) {
+          ctx.save();
+          ctx.strokeStyle = PAL.moon; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(r * 0.34 * shape.len, 0, r * 0.62, t * 1.2, t * 1.2 + Math.PI * 1.4); ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Head(s).
       const drawHead = () => {
-        // Horns from Lv6, larger and gilded from Lv8 (still a wolf silhouette).
         if (level >= 6) {
-          const hornS = level >= 8 ? 1.3 : 1.0;
+          const hornS = level >= 8 ? 1.3 : 0.82 + gNode * 0.14 + (level === 7 ? 0.18 : 0);
           ctx.strokeStyle = accentCol;
-          ctx.lineWidth = Math.max(2.4, r * 0.15);
-          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(2.4, r * 0.15); ctx.lineCap = 'round';
           for (const sgn of [-1, 1]) {
             ctx.beginPath();
             ctx.moveTo(r * 0.52, sgn * r * 0.36);
@@ -1621,88 +1917,97 @@
             ctx.stroke();
           }
         }
-
-        // Pointed wolf ears, taller every level, with inner-ear accent.
-        const earTip = r * (0.84 + level * 0.028);
+        // Ears: cub short/round, later tall pointed.
         for (const sgn of [-1, 1]) {
-          ctx.fillStyle = bodyCol;
-          ctx.strokeStyle = maneCol;
-          ctx.lineWidth = 2;
+          ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(r * 0.5, sgn * r * 0.3);
-          ctx.lineTo(r * 0.86, sgn * earTip);
-          ctx.lineTo(r * 1.02, sgn * r * 0.22);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
+          if (cub) {
+            ctx.ellipse(r * (shape.headX + 0.08), sgn * r * 0.52, r * 0.2, r * 0.24, sgn * 0.4, 0, Math.PI * 2);
+          } else {
+            ctx.moveTo(r * 0.5, sgn * r * 0.3);
+            ctx.lineTo(r * 0.86, sgn * r * shape.ear);
+            ctx.lineTo(r * 1.02, sgn * r * 0.22);
+            ctx.closePath();
+          }
+          ctx.fill(); ctx.stroke();
           ctx.fillStyle = accentCol;
           ctx.beginPath();
-          ctx.moveTo(r * 0.66, sgn * r * 0.34);
-          ctx.lineTo(r * 0.86, sgn * earTip * 0.8);
-          ctx.lineTo(r * 0.92, sgn * r * 0.3);
-          ctx.closePath(); ctx.fill();
+          if (cub) {
+            ctx.ellipse(r * (shape.headX + 0.1), sgn * r * 0.52, r * 0.1, r * 0.13, sgn * 0.4, 0, Math.PI * 2);
+          } else {
+            ctx.moveTo(r * 0.66, sgn * r * 0.34);
+            ctx.lineTo(r * 0.86, sgn * r * shape.ear * 0.8);
+            ctx.lineTo(r * 0.92, sgn * r * 0.3);
+            ctx.closePath();
+          }
+          ctx.fill();
         }
-
-        // Skull.
-        ctx.fillStyle = bodyCol;
-        ctx.strokeStyle = maneCol;
-        ctx.lineWidth = 2.2;
+        // Skull (cub big round head).
+        ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.ellipse(r * 0.72, 0, r * 0.48, r * 0.45, 0, 0, Math.PI * 2);
+        ctx.ellipse(r * shape.headX, 0, r * shape.headR, r * shape.headR * 0.94, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
-
-        // Long tapered muzzle and nose.
+        // Muzzle (cub short round, blood wolf long).
         ctx.beginPath();
-        ctx.moveTo(r * 0.9, -r * 0.3);
-        ctx.quadraticCurveTo(r * 1.3, -r * 0.2, r * 1.56, -r * 0.07);
-        ctx.lineTo(r * 1.6, 0);
-        ctx.lineTo(r * 1.56, r * 0.07);
-        ctx.quadraticCurveTo(r * 1.3, r * 0.2, r * 0.9, r * 0.3);
-        ctx.quadraticCurveTo(r * 1.05, 0, r * 0.9, -r * 0.3);
+        const mz = shape.muzzle;
+        ctx.moveTo(r * (shape.headX + 0.18), -r * 0.28);
+        ctx.quadraticCurveTo(r * (mz - 0.26), -r * 0.18, r * (mz - 0.04), -r * 0.06);
+        ctx.lineTo(r * mz, 0);
+        ctx.lineTo(r * (mz - 0.04), r * 0.06);
+        ctx.quadraticCurveTo(r * (mz - 0.26), r * 0.18, r * (shape.headX + 0.18), r * 0.28);
+        ctx.quadraticCurveTo(r * (shape.headX + 0.32), 0, r * (shape.headX + 0.18), -r * 0.28);
         ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = p.bloodBoilGlowTimer > 0 ? '#ff2a2a' : '#160d10';
+        ctx.fillStyle = p.bloodBoilGlowTimer > 0 ? PAL.blood : PAL.ink;
         ctx.beginPath();
-        ctx.ellipse(r * 1.56, 0, r * 0.11, r * 0.09, 0, 0, Math.PI * 2);
+        ctx.ellipse(r * (mz - 0.03), 0, r * 0.1, r * 0.085, 0, 0, Math.PI * 2);
         ctx.fill();
-
-        // Fangs, more prominent from Lv4.
-        const fang = r * (level >= 4 ? 0.2 : 0.13);
-        ctx.fillStyle = '#fff4e0';
+        // ---- z2 module: 牙變 fangs (Lv2 micro white teeth, grows) ----
+        const fangBase = level === 1 ? 0.05 : level === 2 ? 0.1 : level === 3 ? 0.13
+          : level <= 5 ? 0.22 : 0.2;
+        const fang = r * fangBase * (gNode >= 1 && level <= 8 ? 1.4 : 1);
+        ctx.fillStyle = PAL.frost;
         for (const sgn of [-1, 1]) {
           ctx.beginPath();
-          ctx.moveTo(r * 1.18, sgn * r * 0.15);
-          ctx.lineTo(r * 1.34, sgn * (r * 0.15 + fang));
-          ctx.lineTo(r * 1.42, sgn * r * 0.12);
+          ctx.moveTo(r * (mz - 0.42), sgn * r * 0.14);
+          ctx.lineTo(r * (mz - 0.26), sgn * (r * 0.14 + fang));
+          ctx.lineTo(r * (mz - 0.18), sgn * r * 0.11);
           ctx.closePath(); ctx.fill();
         }
-
-        // Forehead marking from Lv5.
+        // Forehead mark Lv5+ retained (moon-gold diamond).
         if (level >= 5) {
-          ctx.fillStyle = accentCol;
+          ctx.fillStyle = PAL.moon;
           ctx.beginPath();
-          ctx.moveTo(r * 0.66, 0);
-          ctx.lineTo(r * 0.54, -r * 0.13);
-          ctx.lineTo(r * 0.42, 0);
-          ctx.lineTo(r * 0.54, r * 0.13);
+          ctx.moveTo(r * (shape.headX + 0.02), 0);
+          ctx.lineTo(r * (shape.headX - 0.1), -r * 0.13);
+          ctx.lineTo(r * (shape.headX - 0.22), 0);
+          ctx.lineTo(r * (shape.headX - 0.1), r * 0.13);
           ctx.closePath(); ctx.fill();
         }
-
-        // Glowing eyes.
+        // Eyes + 瞳變 glow/trail (jade cub, blood from Lv4).
         ctx.save();
-        ctx.shadowColor = level >= 4 ? '#ff3333' : '#f5b841';
-        ctx.shadowBlur = 9;
-        ctx.fillStyle = level >= 4 ? '#ff4444' : '#f5b841';
+        const eyeCol = level <= 3 ? PAL.jade : PAL.blood;
+        ctx.shadowColor = eyeCol;
+        ctx.shadowBlur = mod.tong ? (gNode >= 1 && level <= 8 ? 18 : 13) : 7;
+        ctx.fillStyle = eyeCol;
+        const eyeR = Math.max(2.4, r * (cub ? 0.13 : 0.12));
         ctx.beginPath();
-        ctx.arc(r * 0.84, -r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
-        ctx.arc(r * 0.84, r * 0.23, Math.max(2.2, r * 0.12), 0, Math.PI * 2);
+        ctx.arc(r * (shape.headX + 0.14), -r * 0.22, eyeR, 0, Math.PI * 2);
+        ctx.arc(r * (shape.headX + 0.14), r * 0.22, eyeR, 0, Math.PI * 2);
         ctx.fill();
+        if (mod.tong) {
+          ctx.strokeStyle = eyeCol; ctx.lineWidth = 2; ctx.lineCap = 'round';
+          ctx.globalAlpha = 0.55 + 0.35 * fireK;
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(r * (shape.headX + 0.1), sgn * r * 0.22);
+            ctx.lineTo(r * (shape.headX - 0.28 - 0.2 * fireK), sgn * r * 0.3);
+            ctx.stroke();
+          }
+        }
         ctx.restore();
       };
 
       if (level >= 6) {
-        // Multi-head forms: a spirit-aura glow and a neck for each head,
-        // then the head drawn once per neck. Lv6-7 twin heads splayed
-        // left/right at 90% size; from Lv8 three heads (left / centre /
-        // right, three necks, three muzzles, three pairs of ears) at
-        // 80% size, kept at Lv9, so it does not cover enemies or HUD.
         const headLayout = level >= 8
           ? [{ off: -1, ang: -0.9, px: 0.24, cy: -0.85, neckY: -0.72, size: 0.8 },
              { off: 0, ang: 0, px: 0.24, cy: 0, neckY: 0, size: 0.8 },
@@ -1710,29 +2015,18 @@
           : [{ off: -1, ang: -0.62, px: 0.28, cy: -0.6, neckY: -0.39, size: 0.9 },
              { off: 1, ang: 0.62, px: 0.28, cy: 0.6, neckY: 0.39, size: 0.9 }];
         for (const hd of headLayout) {
-          const aura = ctx.createRadialGradient(
-            r * 0.92, hd.neckY * r, r * 0.1, r * 0.92, hd.neckY * r, r * 0.95);
-          aura.addColorStop(0, 'rgba(' + look.aura + ', 0.38)');
+          const aura = ctx.createRadialGradient(r * 0.92, hd.neckY * r, r * 0.1, r * 0.92, hd.neckY * r, r * 0.95);
+          aura.addColorStop(0, 'rgba(' + look.aura + ', 0.34)');
           aura.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = aura;
-          ctx.beginPath();
-          ctx.arc(r * 0.92, hd.neckY * r, r * 0.95, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(r * 0.92, hd.neckY * r, r * 0.95, 0, Math.PI * 2); ctx.fill();
         }
         ctx.lineCap = 'round';
         for (const hd of headLayout) {
-          ctx.strokeStyle = maneCol;
-          ctx.lineWidth = r * 0.58;
-          ctx.beginPath();
-          ctx.moveTo(r * 0.22, hd.off * r * 0.3);
-          ctx.lineTo(r * 0.92, hd.neckY * r);
-          ctx.stroke();
-          ctx.strokeStyle = bodyCol;
-          ctx.lineWidth = r * 0.46;
-          ctx.beginPath();
-          ctx.moveTo(r * 0.22, hd.off * r * 0.3);
-          ctx.lineTo(r * 0.92, hd.neckY * r);
-          ctx.stroke();
+          ctx.strokeStyle = maneCol; ctx.lineWidth = r * 0.58;
+          ctx.beginPath(); ctx.moveTo(r * 0.22, hd.off * r * 0.3); ctx.lineTo(r * 0.92, hd.neckY * r); ctx.stroke();
+          ctx.strokeStyle = bodyCol; ctx.lineWidth = r * 0.46;
+          ctx.beginPath(); ctx.moveTo(r * 0.22, hd.off * r * 0.3); ctx.lineTo(r * 0.92, hd.neckY * r); ctx.stroke();
         }
         for (const hd of headLayout) {
           ctx.save();
@@ -1745,6 +2039,51 @@
         }
       } else {
         drawHead();
+      }
+
+      // ---- z2 attack arcs (visual only, local radius, on fire) ----
+      if (mod.ya && fireK > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        if (level >= 8) {
+          // 180° three-direction overlapping fan (presentation only).
+          for (const ca of [-1.05, 0, 1.05]) {
+            ctx.strokeStyle = ca === 0 ? PAL.gold : PAL.purple;
+            ctx.globalAlpha = 0.5 * fireK;
+            ctx.lineWidth = Math.max(3, r * 0.16);
+            ctx.beginPath();
+            ctx.arc(r * 0.3, 0, r * 2.25, ca - 0.55, ca + 0.55);
+            ctx.stroke();
+            ctx.globalAlpha = 0.28 * fireK;
+            ctx.lineWidth = Math.max(2, r * 0.1);
+            ctx.beginPath();
+            ctx.arc(r * 0.3, 0, r * 1.95, ca - 0.6, ca + 0.6);
+            ctx.stroke();
+          }
+        } else if (level >= 6) {
+          // Dual-head staggered arcs.
+          for (const sgn of [-1, 1]) {
+            ctx.strokeStyle = sgn < 0 ? PAL.jade : PAL.blood;
+            ctx.globalAlpha = 0.6 * fireK;
+            ctx.lineWidth = Math.max(3, r * 0.15);
+            ctx.beginPath();
+            ctx.arc(r * 0.55, sgn * r * 0.6, r * 1.55, sgn * 0.62 - 0.65, sgn * 0.62 + 0.65);
+            ctx.stroke();
+          }
+        } else {
+          // Lv2: two white micro tooth-blades; Lv4+: big blood claw arcs.
+          const arcCol = level <= 3 ? PAL.frost : PAL.blood;
+          ctx.strokeStyle = arcCol;
+          ctx.lineWidth = Math.max(2.4, r * (level <= 3 ? 0.1 : 0.17));
+          for (const sgn of [-1, 1]) {
+            ctx.globalAlpha = 0.75 * fireK;
+            ctx.beginPath();
+            ctx.arc(r * shape.headX, sgn * r * 0.18, r * (level <= 3 ? 1.05 : 1.5),
+              sgn * 0.25 - 0.55, sgn * 0.25 + 0.55);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
       }
 
       ctx.restore();
@@ -1846,6 +2185,34 @@
       glow.addColorStop(1, 'rgba(245,208,97,0)');
       ctx.fillStyle = glow;
       ctx.beginPath(); ctx.arc(cx, cy, s * 1.5, 0, Math.PI * 2); ctx.fill();
+      // 天輪 gold rings + three wolf souls (人變/魂變/王變, victory only).
+      ctx.strokeStyle = '#C6922B'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy - s * 0.1, s * 1.28, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = alpha * 0.5; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(cx, cy - s * 0.1, s * 1.12, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = alpha;
+      for (let k = 0; k < 3; k++) {
+        const a = performance.now() / 700 + k * (Math.PI * 2 / 3);
+        const sx = cx + Math.cos(a) * s * 1.05, sy = cy - s * 0.1 + Math.sin(a) * s * 1.05;
+        ctx.fillStyle = '#1FA374'; ctx.shadowColor = '#1FA374'; ctx.shadowBlur = 14;
+        ctx.beginPath(); ctx.ellipse(sx, sy, s * 0.2, s * 0.11, a + Math.PI / 2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + Math.cos(a + Math.PI / 2) * s * 0.2, sy + Math.sin(a + Math.PI / 2) * s * 0.2, s * 0.09, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+      // White hair + wolf ears.
+      ctx.fillStyle = '#F2F5F8';
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + sgn * s * 0.05, cy - s * 0.92);
+        ctx.lineTo(cx + sgn * s * 0.24, cy - s * 1.22);
+        ctx.lineTo(cx + sgn * s * 0.3, cy - s * 0.82);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(cx + sgn * s * 0.2, cy - s * 0.9);
+        ctx.quadraticCurveTo(cx + sgn * s * 0.5, cy - s * 0.2, cx + sgn * s * 0.4, cy + s * 0.45);
+        ctx.quadraticCurveTo(cx + sgn * s * 0.14, cy - s * 0.1, cx + sgn * s * 0.12, cy - s * 0.6);
+        ctx.closePath(); ctx.fill();
+      }
       ctx.fillStyle = '#fff8e6';
       ctx.shadowColor = '#f5d061'; ctx.shadowBlur = 26;
       ctx.beginPath(); ctx.arc(cx, cy - s * 0.78, s * 0.17, 0, Math.PI * 2); ctx.fill();
@@ -1855,6 +2222,14 @@
       ctx.lineTo(cx + s * 0.34, cy + s * 0.82);
       ctx.lineTo(cx - s * 0.34, cy + s * 0.82);
       ctx.closePath(); ctx.fill();
+      ctx.save();
+      ctx.translate(cx, cy - s * 0.05); ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = '#F6E8B1'; ctx.shadowColor = '#F6E8B1'; ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.16, 0, Math.PI * 2);
+      ctx.arc(s * 0.08, -s * 0.05, s * 0.14, 0, Math.PI * 2);
+      ctx.fill('evenodd');
+      ctx.restore();
       ctx.lineCap = 'round';
       ctx.strokeStyle = '#fff8e6'; ctx.lineWidth = s * 0.11;
       ctx.beginPath();
@@ -1870,9 +2245,9 @@
     // the engine state machine owns timing/skipping, this only draws.
     _comicData(id) {
       const data = {
-        opening: { title: '九變 · 開局', captions: ['暴雨血月，幼狼出世。', '族長宣告：此子可化形為人。', '第一次吞噬，妖力入體。'] },
-        lv9: { title: '四變：群狼妖', captions: ['妖力爆發，三首撕裂分裂。', '六隻影狼，血霧中現身。', '狼群仰天咆哮，森林崩裂。'] },
-        lv10: { title: '五變：化形為人', captions: ['雷劫之下，狼群浴血。', '群狼合一，凝聚人形。', '化形為人，五變功成。'] },
+        opening: { title: '九變 · 開局', captions: ['暴雨血月，白狼幼崽出世。', '族長宣告：此子可化形為人。', '第一次吞噬，妖力入體。'] },
+        lv9: { title: '群狼妖', captions: ['妖力爆發，三首撕裂分裂。', '六隻影狼，血霧中現身。', '狼群仰天咆哮，森林崩裂。'] },
+        lv10: { title: '化形為人', captions: ['雷劫之下，狼群浴血。', '群狼合一，凝聚人形。', '化形為人，九變功成。'] },
       };
       return data[id] || data.opening;
     }
@@ -2315,7 +2690,7 @@
         combo: 0, maxCombo: 0, comboTimer: 0, bloodBoilTimer: 0,
         bloodBoilGlowTimer: 0, pulseOffset: 0, pulseVel: 0,
         devourFlashTimer: 0, flashTimer: 0, armorFlashTimer: 0,
-        traits: [],
+        traits: [], growthNode: 0,
         stats: { devourRadiusPct: 0, speedPct: 0, dmgPct: 0 },
       };
       this.charDef.initState(this.player);
@@ -3208,12 +3583,25 @@
     _gainXp(amount) {
       const p = this.player;
       if (p.level >= JB.LEVELS.length) return;
+      const prevLevel = p.level, prevNode = p.growthNode || 0;
       p.xp += amount; // keeps accumulating at Lv9 past the Lv10 threshold
       while (p.level < JB.LEVELS.length && p.xp >= JB.LEVELS[p.level].xp) {
         // Lv10 also needs 30s of pack battle; hold the level-up until
         // both conditions are met (_update fires it when the timer ends).
         if (p.level === 9 && this.packBattleTime < 30) break;
         this._levelUp();
+      }
+      // Visual growth node (P2): recompute from progress; a fresh node
+      // inside the same level gets a small float + pulse, never a modal.
+      p.growthNode = JB.growthNode(p.level, p.xp);
+      if (p.level === prevLevel && p.growthNode > prevNode && p.level <= 8) {
+        this.floatingTexts.push({
+          x: p.x, y: p.y - 58 * p.scale,
+          text: '妖力凝聚 · 節點 ' + p.growthNode + '/3',
+          color: '#ffe9a8', crit: false, size: 15, life: 0.9, maxLife: 0.9,
+        });
+        this.spawnRing(p.x, p.y, 86 * p.scale, '#ffe9a8', 0.4);
+        p.pulseVel = Math.min(1.3, p.pulseVel + JB.CONFIG.DEVOUR_PULSE_IMPULSE * 0.7);
       }
     }
 
@@ -3234,7 +3622,7 @@
       // Lv10 holds a longer freeze for the light effect + silhouette.
       this.transformFreezeTimer = p.level >= JB.LEVELS.length ? 1.2 : 0.25;
       if (p.level === 9 && !this.packActive) {
-        // 四變：群狼妖 — three-headed body stays, first split of 3 shadow
+        // 群狼妖 — three-headed body stays, first split of 3 shadow
         // wolves appears at once, then +1 every ~5s up to 6.
         this.packActive = true;
         this.packBattleTime = 0;
@@ -3459,6 +3847,7 @@
         bloodBoilGlow: p.bloodBoilGlowTimer > 0,
         heads: p.level >= 8 ? 3 : (p.level >= 6 ? 2 : 1),
         xp: Math.floor(p.xp),
+        growthNode: JB.growthNode(p.level, p.xp),
         shadowWolves: this.shadowWolves.length,
         shadowFireLog: this.shadowFireLog.slice(),
         packBattleTime: Math.round(this.packBattleTime * 10) / 10,
@@ -3533,8 +3922,13 @@
     },
     onHudUpdate: function (eng) {
       var p = eng.player;
+      var nodePips = '';
+      if (p.level <= 8) {
+        var gn = JB.growthNode(p.level, p.xp);
+        nodePips = ' · 節點 ' + '●'.repeat(gn) + '○'.repeat(3 - gn);
+      }
       document.getElementById('hudLevel').textContent =
-        eng.charDef.forms[p.formIndex] + ' · ' + p.level + ' 級';
+        JB.formDisplay(p.level) + ' · ' + p.level + ' 級' + nodePips;
       var packEl = document.getElementById('hudPack');
       if (p.level === 9) {
         var remain = Math.max(0, 30 - eng.packBattleTime);
