@@ -877,81 +877,225 @@
       ctx.restore();
     }
 
-    // Shadow wolves: translucent, a size smaller than the player, drawn
-    // under corpses/enemies/player so they never cover the hero, enemies
-    // or blood-meat crystals (upgrade UI is DOM above the canvas).
+    // Shadow wolves (Lv9 群變）: translucent soul-split mini wolves with
+    // the same part language as the main body (segmented tail, far/near
+    // legs, trunk, spine spikes, ruff, ears, skull, muzzle/jaw/fangs,
+    // soul-fire eyes, gold 王印 on the forehead) plus a faint tether of
+    // soul-fire back to the wolf king, so they read as split-off souls,
+    // not Lv7 head-shadows. Drawn under telegraphs/enemies/player/
+    // corpses/projectiles (render order), alpha ~0.55, no shadowBlur and
+    // no per-wolf gradients (batched flat fills) for frame cost.
     _drawShadowWolves(ctx, engine) {
+      const t = engine.time;
+      const p = engine.player;
+      this._shadowDraw = { count: engine.shadowWolves.length, alpha: 0.55, r: 29,
+        visualOffset: 2.15, layer: 'under-enemies-player-crystals-projectiles' };
       for (const sw of engine.shadowWolves) {
-        const r = 17 * 0.92;
-        ctx.save();
-        ctx.translate(sw.x, sw.y);
+        const r = 29;
+        // Visual-only radial offset: the Lv9 body (r ~99, ~570px long)
+        // would otherwise swallow the whole gameplay orbit (105-149px)
+        // and no shadow wolf would ever be seen. Gameplay position,
+        // orbit and projectile origin are untouched; the soul is drawn
+        // further out along the same bearing, still in the under layer.
+        const vx = p.x + (sw.x - p.x) * 2.15;
+        const vy = p.y + (sw.y - p.y) * 2.15;
         const flash = sw.flashTimer > 0;
-        ctx.globalAlpha = flash ? 0.85 : 0.42;
-        // Blood-mist aura + spawn flash.
-        const auraR = r * (flash ? 2.4 : 1.7);
-        const aura = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, auraR);
-        aura.addColorStop(0, flash ? 'rgba(255,120,140,0.5)' : 'rgba(123,63,228,0.30)');
-        aura.addColorStop(1, 'rgba(123,63,228,0)');
-        ctx.fillStyle = aura;
-        ctx.beginPath(); ctx.arc(0, 0, auraR, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.beginPath(); ctx.ellipse(0, r * 0.72, r * 1.15, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+        const idx = sw.index || 0;
+        // Soul tether back to the main body (under everything else here).
+        ctx.save();
+        ctx.strokeStyle = 'rgba(123,63,228,0.16)';
+        ctx.lineWidth = 3; ctx.lineCap = 'round';
+        const mx = (vx + p.x) / 2 + Math.sin(t * 2.4 + idx * 1.9) * 26;
+        const my = (vy + p.y) / 2 + Math.cos(t * 2.1 + idx * 1.9) * 26;
+        ctx.beginPath(); ctx.moveTo(vx, vy);
+        ctx.quadraticCurveTo(mx, my, p.x, p.y); ctx.stroke();
+        ctx.fillStyle = 'rgba(160,110,255,0.4)';
+        for (let k = 0; k < 2; k++) {
+          const f = (t * 0.55 + idx / 6 + k * 0.5) % 1;
+          const qx = (1 - f) * (1 - f) * vx + 2 * (1 - f) * f * mx + f * f * p.x;
+          const qy = (1 - f) * (1 - f) * vy + 2 * (1 - f) * f * my + f * f * p.y;
+          ctx.beginPath(); ctx.arc(qx, qy, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(vx, vy);
+        ctx.globalAlpha = flash ? 0.88 : 0.55;
+        // Flat aura discs (no gradient): soul-fire halo + ground shadow.
+        ctx.fillStyle = flash ? 'rgba(255,150,170,0.20)' : 'rgba(123,63,228,0.16)';
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 1.85, r * 1.35, sw.angle, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.beginPath(); ctx.ellipse(0, r * 0.78, r * 1.35, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
         ctx.rotate(sw.angle);
-        const body = flash ? '#e8d8ff' : '#241238';
-        const mane = flash ? '#ffffff' : '#7B3FE4';
-        // Tail, legs, body, ears, skull, muzzle, fangs, glowing eyes.
-        ctx.fillStyle = body; ctx.strokeStyle = mane; ctx.lineWidth = 1.8;
+        const breathe = 1 + 0.03 * Math.sin(t * 3.1 + idx * 1.7);
+        ctx.scale(1, breathe);
+        // Attack lunge from its own cooldown (visual only).
+        const cd = sw.cooldown || 0.45;
+        const lunge = sw.attackTimer > cd - 0.2
+          ? Math.sin(Math.min(1, Math.max(0, (sw.attackTimer - (cd - 0.2)) / 0.2)) * Math.PI) : 0;
+        ctx.translate(lunge * r * 0.22, 0);
+        const body = flash ? '#e8d8ff' : '#3a2060';
+        const far = flash ? '#d9c2ff' : '#281544';
+        const light = flash ? '#ffffff' : '#5c3790';
+        const outline = 'rgba(150,100,255,0.95)';
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        // Segmented soul tail with flame tip, phase-lagged sway.
+        let tx = -r * 0.82, ty = 0;
+        const tailW = [0.34, 0.28, 0.2];
+        for (let k = 0; k < 3; k++) {
+          const sway = Math.sin(t * 5.4 + idx * 1.7 - k * 0.85) * 0.34;
+          const nx = tx - Math.cos(sway) * r * 0.42;
+          const ny = ty + Math.sin(sway) * r * 0.42;
+          ctx.strokeStyle = outline; ctx.lineWidth = r * tailW[k] * 2 + 2;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(nx, ny); ctx.stroke();
+          ctx.strokeStyle = k === 2 ? '#7B3FE4' : body; ctx.lineWidth = r * tailW[k] * 2;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(nx, ny); ctx.stroke();
+          tx = nx; ty = ny;
+        }
+        ctx.fillStyle = '#a06aff';
         ctx.beginPath();
-        ctx.moveTo(-r * 0.75, -r * 0.26);
-        ctx.quadraticCurveTo(-r * 1.5, -r * 0.4, -r * 1.75, 0);
-        ctx.quadraticCurveTo(-r * 1.5, r * 0.4, -r * 0.75, r * 0.26);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        for (const leg of [[r * 0.45, -r * 0.55], [r * 0.45, r * 0.55], [-r * 0.5, -r * 0.5], [-r * 0.5, r * 0.5]]) {
-          ctx.beginPath();
-          ctx.ellipse(leg[0], leg[1], r * 0.27, r * 0.15, 0, 0, Math.PI * 2);
+        ctx.moveTo(tx + r * 0.12, ty - r * 0.16);
+        ctx.quadraticCurveTo(tx - r * 0.5, ty + Math.sin(t * 7 + idx) * r * 0.14, tx + r * 0.12, ty + r * 0.16);
+        ctx.quadraticCurveTo(tx - r * 0.05, ty, tx + r * 0.12, ty - r * 0.16);
+        ctx.fill();
+        // Legs: far pair darker behind trunk, near pair in front,
+        // diagonal trot pairs alternate.
+        const stepPh = t * 9 + idx * 1.7;
+        const drawLeg = (hx, hy, ph, isFar) => {
+          const swing = Math.sin(stepPh + ph) * 0.34;
+          const px = hx + (hx > 0 ? 0.3 : -0.3) * r + swing * r;
+          const py = hy * 1.85;
+          ctx.strokeStyle = outline; ctx.lineWidth = r * 0.3;
+          ctx.beginPath(); ctx.moveTo(hx, hy);
+          ctx.lineTo((hx + px) / 2, (hy + py) / 2 + Math.sign(hy) * r * 0.14);
+          ctx.lineTo(px, py); ctx.stroke();
+          ctx.strokeStyle = isFar ? far : body; ctx.lineWidth = r * 0.22;
+          ctx.beginPath(); ctx.moveTo(hx, hy);
+          ctx.lineTo((hx + px) / 2, (hy + py) / 2 + Math.sign(hy) * r * 0.14);
+          ctx.lineTo(px, py); ctx.stroke();
+          ctx.fillStyle = isFar ? far : light; ctx.strokeStyle = outline; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.ellipse(px, py, r * 0.24, r * 0.16, 0, 0, Math.PI * 2);
           ctx.fill(); ctx.stroke();
-        }
+        };
+        drawLeg(r * 0.42, -r * 0.3, 0, true);
+        drawLeg(-r * 0.5, -r * 0.32, Math.PI, true);
+        // Trunk: chest wide, waist tucked (same silhouette as main rig).
+        ctx.fillStyle = body; ctx.strokeStyle = outline; ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(r * 0.8, 0);
-        ctx.quadraticCurveTo(r * 0.55, -r * 0.58, -r * 0.15, -r * 0.6);
-        ctx.quadraticCurveTo(-r * 0.85, -r * 0.4, -r * 0.95, 0);
-        ctx.quadraticCurveTo(-r * 0.85, r * 0.4, -r * 0.15, r * 0.6);
-        ctx.quadraticCurveTo(r * 0.55, r * 0.58, r * 0.8, 0);
+        ctx.moveTo(r * 0.88, 0);
+        ctx.quadraticCurveTo(r * 0.7, -r * 0.56, r * 0.28, -r * 0.58);
+        ctx.quadraticCurveTo(-r * 0.3, -r * 0.48, -r * 0.72, -r * 0.42);
+        ctx.quadraticCurveTo(-r * 1.02, -r * 0.28, -r * 1.0, 0);
+        ctx.quadraticCurveTo(-r * 1.02, r * 0.28, -r * 0.72, r * 0.42);
+        ctx.quadraticCurveTo(-r * 0.3, r * 0.48, r * 0.28, r * 0.58);
+        ctx.quadraticCurveTo(r * 0.7, r * 0.56, r * 0.88, 0);
         ctx.closePath(); ctx.fill(); ctx.stroke();
-        for (const sgn of [-1, 1]) {
+        // Moon-sheen flank + spine spikes + soul vein along the back.
+        ctx.fillStyle = 'rgba(180,140,255,0.20)';
+        ctx.beginPath(); ctx.ellipse(-r * 0.05, -r * 0.2, r * 0.72, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#7B3FE4'; ctx.strokeStyle = outline; ctx.lineWidth = 1.4;
+        for (let k = 0; k < 4; k++) {
+          const fx = r * (0.42 - k * 0.36);
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(fx + r * 0.11, sgn * r * 0.34);
+            ctx.lineTo(fx - r * 0.12, sgn * r * 0.72);
+            ctx.lineTo(fx - r * 0.24, sgn * r * 0.32);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+        }
+        ctx.strokeStyle = 'rgba(190,150,255,0.75)'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(r * 0.66, 0);
+        ctx.quadraticCurveTo(0, -r * 0.06, -r * 0.86, 0); ctx.stroke();
+        drawLeg(r * 0.42, r * 0.3, Math.PI, false);
+        drawLeg(-r * 0.5, r * 0.32, 0, false);
+        // Neck ruff + soul flame at the neck.
+        ctx.fillStyle = far; ctx.strokeStyle = outline; ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i <= 8; i++) {
+          const a = Math.PI * 0.6 + (i / 8) * Math.PI * 0.8;
+          const rad = r * (i % 2 === 0 ? 0.66 : 0.5);
+          const px2 = r * 0.52 + Math.cos(a) * rad, py2 = Math.sin(a) * rad * 1.1;
+          if (i === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(31,163,116,0.8)';
+        const fl = (0.8 + 0.3 * Math.sin(t * 7.5 + idx * 2.3)) * r * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.34, -r * 0.62);
+        ctx.quadraticCurveTo(r * 0.34 - fl, -r * 0.95, r * 0.52, -r * 0.66);
+        ctx.quadraticCurveTo(r * 0.42, -r * 0.72, r * 0.34, -r * 0.62);
+        ctx.fill();
+        // Head: far ear, skull, muzzle/jaw/fangs, near ear, soul eyes.
+        const hx = r * 0.98, earBack = 0.18 + 0.4 * lunge;
+        const drawEar = (sgn, col) => {
+          ctx.fillStyle = col; ctx.strokeStyle = outline; ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(r * 0.48, sgn * r * 0.28);
-          ctx.lineTo(r * 0.82, sgn * r * 0.92);
-          ctx.lineTo(r * 0.98, sgn * r * 0.2);
+          ctx.moveTo(hx - r * 0.26, sgn * r * 0.24);
+          ctx.quadraticCurveTo(hx - r * (0.3 + earBack), sgn * r * 0.74,
+            hx - r * (0.04 + earBack * 0.9), sgn * r * 0.88);
+          ctx.quadraticCurveTo(hx + r * 0.18, sgn * r * 0.56, hx + r * 0.2, sgn * r * 0.22);
           ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-        ctx.beginPath();
-        ctx.ellipse(r * 0.7, 0, r * 0.46, r * 0.43, 0, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(r * 0.88, -r * 0.28);
-        ctx.quadraticCurveTo(r * 1.28, -r * 0.18, r * 1.52, -r * 0.06);
-        ctx.lineTo(r * 1.56, 0);
-        ctx.lineTo(r * 1.52, r * 0.06);
-        ctx.quadraticCurveTo(r * 1.28, r * 0.18, r * 0.88, r * 0.28);
-        ctx.quadraticCurveTo(r * 1.02, 0, r * 0.88, -r * 0.28);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fff4e0';
-        for (const sgn of [-1, 1]) {
+          ctx.fillStyle = 'rgba(160,106,255,0.55)';
           ctx.beginPath();
-          ctx.moveTo(r * 1.14, sgn * r * 0.13);
-          ctx.lineTo(r * 1.3, sgn * r * 0.3);
-          ctx.lineTo(r * 1.38, sgn * r * 0.1);
+          ctx.moveTo(hx - r * 0.12, sgn * r * 0.34);
+          ctx.lineTo(hx - r * (0.02 + earBack * 0.8), sgn * r * 0.72);
+          ctx.lineTo(hx + r * 0.1, sgn * r * 0.32);
+          ctx.closePath(); ctx.fill();
+        };
+        drawEar(-1, far);
+        ctx.fillStyle = light; ctx.strokeStyle = outline; ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(hx + r * 0.48, 0);
+        ctx.quadraticCurveTo(hx + r * 0.4, -r * 0.46, hx - r * 0.06, -r * 0.52);
+        ctx.quadraticCurveTo(hx - r * 0.54, -r * 0.46, hx - r * 0.56, 0);
+        ctx.quadraticCurveTo(hx - r * 0.54, r * 0.46, hx - r * 0.06, r * 0.52);
+        ctx.quadraticCurveTo(hx + r * 0.4, r * 0.46, hx + r * 0.48, 0);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        const mzX = hx + r * (0.92 + lunge * 0.2), jaw = lunge * 0.3;
+        if (lunge > 0.08) {
+          ctx.fillStyle = 'rgba(90,20,140,0.9)';
+          ctx.beginPath();
+          ctx.moveTo(hx + r * 0.28, -r * 0.12); ctx.lineTo(mzX - r * 0.04, 0);
+          ctx.lineTo(hx + r * 0.28, r * 0.12);
+          ctx.quadraticCurveTo(hx + r * 0.5, 0, hx + r * 0.28, -r * 0.12);
           ctx.closePath(); ctx.fill();
         }
-        ctx.save();
-        ctx.shadowColor = '#c9a7ff'; ctx.shadowBlur = 8;
-        ctx.fillStyle = '#d9c2ff';
+        ctx.fillStyle = light; ctx.strokeStyle = outline; ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(r * 0.82, -r * 0.21, Math.max(2, r * 0.11), 0, Math.PI * 2);
-        ctx.arc(r * 0.82, r * 0.21, Math.max(2, r * 0.11), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        ctx.moveTo(hx + r * 0.22, -r * 0.32);
+        ctx.quadraticCurveTo(mzX - r * 0.32, -r * 0.28, mzX, -r * 0.08);
+        ctx.quadraticCurveTo(mzX + r * 0.05, 0, mzX, r * 0.07);
+        ctx.quadraticCurveTo(mzX - r * 0.32, r * (0.28 - jaw * 0.2), hx + r * 0.22, r * 0.32);
+        ctx.quadraticCurveTo(hx + r * 0.42, 0, hx + r * 0.22, -r * 0.26);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#14081f';
+        ctx.beginPath(); ctx.ellipse(mzX - r * 0.02, 0, r * 0.1, r * 0.085, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f2eaff'; ctx.strokeStyle = outline; ctx.lineWidth = 1.2;
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(mzX - r * 0.32, sgn * r * 0.13);
+          ctx.lineTo(mzX - r * 0.18, sgn * r * (0.13 + 0.24 + lunge * 0.14));
+          ctx.lineTo(mzX - r * 0.08, sgn * r * 0.1);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        drawEar(1, body);
+        // Gold 王印 diamond: same mark as the king, proves same origin.
+        ctx.fillStyle = '#F6E8B1';
+        ctx.beginPath();
+        ctx.moveTo(hx + r * 0.42, 0); ctx.lineTo(hx + r * 0.3, -r * 0.09);
+        ctx.lineTo(hx + r * 0.18, 0); ctx.lineTo(hx + r * 0.3, r * 0.09);
+        ctx.closePath(); ctx.fill();
+        // Soul-fire eyes: flat glow disc + bright core (no shadowBlur).
+        for (const sgn of [-1, 1]) {
+          const ex = hx + r * 0.22, ey = sgn * r * 0.27;
+          ctx.fillStyle = 'rgba(190,150,255,0.4)';
+          ctx.beginPath(); ctx.arc(ex, ey, r * 0.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#e6d4ff';
+          ctx.beginPath(); ctx.ellipse(ex, ey, r * 0.13, r * 0.1, sgn * 0.35, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#2a0a4a';
+          ctx.beginPath(); ctx.ellipse(ex + r * 0.03, ey, r * 0.04, r * 0.065, sgn * 0.35, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.restore();
       }
     }
@@ -1435,12 +1579,14 @@
       // Readability pass: Lv1-5 drawn ~1.65x larger than art-v2 main so
       // head/body/limbs/tail read at normal 1280x1100 camera (visual
       // only; hitbox/devour/values untouched). Lv6+ size unchanged.
-      // Objectification Lv2-8: same character object grows each level
+      // Objectification Lv2-10: same character object grows each level
       // (draw radius monotonic, never shrinks; visual only). Lv6-8
       // multipliers ease because LEVELS.scale itself grows ~9%/level:
       // r still rises Lv5 82 -> Lv6 86 -> Lv7 90 -> Lv8 94 (at scale).
+      // Lv9 scale equals Lv8, so the multiplier rises again (wolf-king
+      // weight, r ~99); Lv10 human form r ~102 feeds the human rig.
       const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse
-        * (level <= 8 ? [3.0, 3.06, 3.14, 3.3, 3.42, 3.3, 3.15, 3.02][level - 1] : 1);
+        * [3.0, 3.06, 3.14, 3.3, 3.42, 3.3, 3.15, 3.02, 3.18, 3.3][level - 1];
       const mod = JB.modulesForLevel(level);
       const gNode = JB.growthNode(level, p.xp);
       const t = engine.time;
@@ -1469,8 +1615,8 @@
       // Anchor silhouette params: cub short/round/big-head, blood wolf
       // elongated 1.35x leaning forward, multi-head wide shoulders.
       const cub = level <= 3;
-      const shape = level <= 8
-        ? { len: [1.02, 1.07, 1.12, 1.4, 1.45, 1.5, 1.54, 1.6][level - 1], wid: 0.54, headX: 0.78, headR: 0.46, muzzle: 1.42, ear: 1.0, tail: 0.95 }
+      const shape = level <= 9
+        ? { len: [1.02, 1.07, 1.12, 1.4, 1.45, 1.5, 1.54, 1.6, 1.66][level - 1], wid: 0.54, headX: 0.78, headR: 0.46, muzzle: 1.42, ear: 1.0, tail: 0.95 }
         : { len: 1.02, wid: 0.72, headX: 0.72, headR: 0.46, muzzle: 1.56, ear: 0.95, tail: 1.0 };
       const speed = Math.hypot(p.vx, p.vy);
       const moving = Math.min(1, speed / 170);
@@ -1479,9 +1625,10 @@
       const fireAge = t - Math.max(...(cs.headLastFireAt || [-10]));
       const fireK = fireAge < 0.28 ? 1 - fireAge / 0.28 : 0;
 
-      // Ground shadow: Lv1-8 object layered contact shadow (soft
-      // ambient + darker core + paw contact), Lv9+ unchanged.
-      if (level <= 8) {
+      // Ground shadow: Lv1-9 object layered contact shadow (soft
+      // ambient + darker core + paw contact); Lv10 human rig draws
+      // its own foot shadow, this stays as the soft ambient layer.
+      if (level <= 9) {
         const shSquash = 1 - 0.06 * moving;
         ctx.save();
         ctx.fillStyle = 'rgba(0,0,0,0.34)';
@@ -1494,8 +1641,8 @@
         }
         ctx.restore();
       } else {
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        ctx.beginPath(); ctx.ellipse(-r * 0.1, r * 0.78, r * 1.3 * shape.len, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.beginPath(); ctx.ellipse(0, r * 0.96, r * 0.85, r * 0.24, 0, 0, Math.PI * 2); ctx.fill();
       }
 
       // Blood-boil glow (accepted, unchanged).
@@ -1539,9 +1686,9 @@
       }
 
       // Soft aura halo (local, low alpha: never covers enemies/crystals).
-      const haloR = r * (level <= 8 ? 1.45 : 1.8);
+      const haloR = r * (level <= 9 ? 1.45 : 1.8);
       const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, haloR);
-      halo.addColorStop(0, `rgba(${look.aura}, ${level <= 8 ? (cub ? 0.12 : 0.2) : 0.28})`);
+      halo.addColorStop(0, `rgba(${look.aura}, ${level <= 9 ? (cub ? 0.12 : 0.2) : 0.28})`);
       halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo;
       ctx.beginPath(); ctx.arc(0, 0, haloR, 0, Math.PI * 2); ctx.fill();
@@ -1588,12 +1735,12 @@
         for (let k = 0; k < 6; k++) {
           const a0 = -Math.PI / 2 + k * (Math.PI / 3) + 0.07;
           ctx.strokeStyle = k < wolves ? PAL.purple : 'rgba(123,63,228,0.25)';
-          ctx.lineWidth = 4;
-          ctx.beginPath(); ctx.arc(0, 0, r * 2.32, a0, a0 + Math.PI / 3 - 0.14); ctx.stroke();
+          ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.arc(0, 0, r * 1.8, a0, a0 + Math.PI / 3 - 0.14); ctx.stroke();
         }
         const frac = Math.min(1, engine.packBattleTime / 30);
-        ctx.strokeStyle = PAL.moon; ctx.lineWidth = 3; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.arc(0, 0, r * 2.52, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = PAL.moon; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(0, 0, r * 1.96, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
 
@@ -1609,7 +1756,7 @@
       const wag = Math.sin(t * 5.2) * 0.09;
 
       // ---- z2 module: 氣變 streamers behind body (local) ----
-      if (mod.qi) {
+      if (mod.qi && level <= 9) {
         const qiCol = level <= 3 ? PAL.jade : (level <= 5 ? PAL.blood : (level <= 7 ? PAL.jade : PAL.purple));
         const lines = level === 1 ? 2 : (level <= 3 ? 3 : 4);
         const lenK = level === 1 ? 0.7 : (level === 5 ? 1.5 : (level >= 6 ? 0.9 : 1.0));
@@ -1643,22 +1790,34 @@
       // king ring is drawn inside the object rig, attached to the
       // centre head at body scale) ----
       if (mod.wang && level === 9) {
+        // 群狼核心光環： gold king rings + crown ticks + a slowly
+        // rotating six-segment pack-core ring (one batched stroke,
+        // no shadowBlur), all rescaled to the object-rig body.
         ctx.save();
-        ctx.strokeStyle = PAL.gold; ctx.globalAlpha = 0.38; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 1.72, 0, Math.PI * 2); ctx.stroke();
-        ctx.globalAlpha = 0.35;
-        ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 1.56, 0, Math.PI * 2); ctx.stroke();
-        // Crown spikes on the halo top arc.
-        ctx.fillStyle = PAL.gold; ctx.globalAlpha = 0.8;
-        for (let k = -2; k <= 2; k++) {
-          const a = -Math.PI / 2 + k * 0.34;
-          const bx = r * 0.15 + Math.cos(a) * r * 1.72, by = Math.sin(a) * r * 1.72;
-          ctx.beginPath();
-          ctx.moveTo(bx - r * 0.09, by);
-          ctx.lineTo(bx + Math.cos(a) * r * 0.3, by + Math.sin(a) * r * 0.3);
-          ctx.lineTo(bx + r * 0.09, by);
-          ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = PAL.gold; ctx.globalAlpha = 0.3; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(r * 0.1, 0, r * 1.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 0.24;
+        ctx.beginPath(); ctx.arc(r * 0.1, 0, r * 1.36, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = PAL.purple; ctx.globalAlpha = 0.4; ctx.lineWidth = 3.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a0 = t * 0.55 + k * (Math.PI / 3);
+          ctx.arc(r * 0.1, 0, r * 1.63, a0, a0 + Math.PI / 3 - 0.22);
         }
+        ctx.stroke();
+        // Crown spikes on the halo top arc.
+        ctx.fillStyle = PAL.gold; ctx.globalAlpha = 0.75;
+        ctx.beginPath();
+        for (let k = -2; k <= 2; k++) {
+          const a = -Math.PI / 2 + k * 0.3;
+          const bx = r * 0.1 + Math.cos(a) * r * 1.5, by = Math.sin(a) * r * 1.5;
+          ctx.moveTo(bx - r * 0.08, by);
+          ctx.lineTo(bx + Math.cos(a) * r * 0.22, by + Math.sin(a) * r * 0.22);
+          ctx.lineTo(bx + r * 0.08, by);
+          ctx.closePath();
+        }
+        ctx.fill();
         ctx.restore();
       }
 
@@ -1697,10 +1856,9 @@
           const flames = level === 9 ? 3 : 2;
           for (let k = 0; k < flames; k++) {
             const a = t * 1.6 + k * (Math.PI * 2 / flames);
-            const fx = Math.cos(a) * r * 1.62, fy = Math.sin(a) * r * 1.62;
-            ctx.globalAlpha = 0.75;
+            const fx = Math.cos(a) * r * 1.52, fy = Math.sin(a) * r * 1.52;
+            ctx.globalAlpha = 0.65;
             ctx.fillStyle = k % 2 ? PAL.jade : PAL.moon;
-            ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 10;
             ctx.beginPath();
             ctx.moveTo(fx, fy - r * 0.3);
             ctx.quadraticCurveTo(fx + r * 0.2, fy, fx, fy + r * 0.22);
@@ -1711,13 +1869,17 @@
         ctx.restore();
       }
 
-      if (level <= 8) {
-        // ---- 主角物件化: Lv1-8 same wolf as a 2D character object ----
+      if (level <= 9) {
+        // ---- 主角物件化: Lv1-9 same wolf as a 2D character object ----
         // Lv6 雙首妖狼: second complete head on its own muscular neck
         // from the same chest/shoulders; Lv7 魂變: stronger shoulders/
         // necks + soul flames/head-shadows only (no shadow wolf);
         // Lv8 三首妖狼: third complete head, left/centre/right clear
-        // at normal camera. Each head lunges/aims/blinks on its own
+        // at normal camera. Lv9 群狼妖: same three-headed body grown
+        // heavier as the pack core (王變印記 gold ring/diamond, dense
+        // purple 妖氣， pack-core aura above); shadow wolves are the
+        // soul-split mini wolves drawn in the under layer. Each head
+        // lunges/aims/blinks on its own
         // headLastFireAt/target (existing independent head system).
         // Lv1 baseline accepted, not redone: Lv2 牙變 (longer muzzle,
         // visible fangs/claws), Lv3 脊變 (spine spikes, stronger back/
@@ -1738,8 +1900,8 @@
         // with contact shadows + dust. Idle breathing / gallop /
         // attack lunge states. Modules drawn above （氣變 streamers,
         // growth nodes, halo, layered shadow) keep stacking; hurt
-        // flash kept; crystals/projectiles still draw above. Lv9+
-        // path untouched. Visual only, no value changes.
+        // flash kept; crystals/projectiles still draw above. Lv10
+        // human form below. Visual only, no value changes.
         const m = moving;
         const lungeAge = fireAge;
         const lunge = lungeAge < 0.3
@@ -1781,6 +1943,12 @@
           tailTip: '#341a52', tailChev: 'rgba(123,63,228,0.65)', tailChevB: 'rgba(200,25,25,0.4)',
           earInner: 'rgba(123,63,228,0.5)', eye: PAL.blood,
           browCol: 'rgba(11,12,16,0.9)', arcCol: PAL.gold };
+        const PACKFUR = { furLight: '#a06a92', furMid: '#552c52', furDark: '#341a38',
+          furFar: '#241228', shade: 'rgba(0,0,0,0.54)', sheen: '246,232,177',
+          sheenA: 0.55, sheenB: 0.19, chev: 'rgba(123,63,228,0.6)', spineCol: 'rgba(198,146,43,0.55)',
+          tailTip: '#3d1a66', tailChev: 'rgba(160,106,255,0.75)', tailChevB: 'rgba(200,25,25,0.42)',
+          earInner: 'rgba(123,63,228,0.6)', eye: PAL.blood,
+          browCol: 'rgba(11,12,16,0.92)', arcCol: PAL.gold };
         const O = [
           { len: 1, wid: 1, headX: 0.88, muzzle: 0.92, fang: 0.09, claw: 0.3,
             ear: 1, skull: 1, tailLen: 1, tailW: 1, ruff: 1, chest: 1, legW: 1,
@@ -1814,6 +1982,10 @@
             ear: 1.26, skull: 1.14, tailLen: 1.42, tailW: 1.5, ruff: 1.56, chest: 1.5,
             legW: 1.46, muscle: 1.66, paw: 1.32, eyeR: 1.18, browW: 2.5, browAng: 1.0,
             spine: 0.37, scar: 1, moon: 0.46, qiFlow: 1.3, arcR: 1.56, arcW: 0.2, ...KINGFUR },
+          { len: 1.5, wid: 1.48, headX: 1.14, muzzle: 1.26, fang: 0.34, claw: 0.57,
+            ear: 1.28, skull: 1.16, tailLen: 1.46, tailW: 1.56, ruff: 1.62, chest: 1.58,
+            legW: 1.52, muscle: 1.74, paw: 1.36, eyeR: 1.2, browW: 2.6, browAng: 1.05,
+            spine: 0.4, scar: 1, moon: 0.49, qiFlow: 1.45, arcR: 1.62, arcW: 0.21, ...PACKFUR },
         ][level - 1];
         const furLight = hurtFlash ? '#ffffff' : O.furLight;
         const furMid = hurtFlash ? '#ffffff' : O.furMid;
@@ -2107,7 +2279,7 @@
         // Paired bone spikes protrude past both flanks so the back
         // silhouette changes in idle and run, not just a top icon.
         if (O.spine > 0) {
-          const nSp = level === 3 ? 4 : (level >= 6 ? 6 : 5);
+          const nSp = level === 3 ? 4 : (level >= 9 ? 7 : (level >= 6 ? 6 : 5));
           for (let k = 0; k < nSp; k++) {
             const fx = r * (0.52 - k * (1.24 / (nSp - 1)));
             const hgt = O.spine * (1 - Math.abs(k - (nSp - 1) / 2) / nSp * 0.5)
@@ -2170,8 +2342,9 @@
           ctx.save();
           ctx.lineCap = 'round';
           const qiCol2 = level <= 3 ? '31,163,116' : (level <= 5 ? '200,25,25' : (level <= 7 ? '31,163,116' : '123,63,228'));
-          for (let k = 0; k < 3; k++) {
-            const side = (k - 1) * 0.3;
+          const qiN = level >= 9 ? 4 : 3;
+          for (let k = 0; k < qiN; k++) {
+            const side = (k - (qiN - 1) / 2) * 0.26;
             const ph = Math.sin(t * 5.2 + k * 1.9) * r * 0.07;
             ctx.strokeStyle = `rgba(${qiCol2},${(0.2 + 0.3 * O.qiFlow) * (0.45 + 0.55 * m)})`;
             ctx.lineWidth = Math.max(1.8, r * 0.07 * O.qiFlow);
@@ -2214,18 +2387,22 @@
           : level <= 7
             ? [{ idx: 0, side: -1, ang: -0.52, hx: 1.06, hy: -0.68, hs: 0.84, eye: PAL.jade, arc: PAL.jade },
                { idx: 1, side: 1, ang: 0.52, hx: 1.06, hy: 0.68, hs: 0.84, eye: PAL.blood, arc: PAL.blood }]
-            : [{ idx: 0, side: -1, ang: -0.74, hx: 0.94, hy: -0.96, hs: 0.8, eye: PAL.jade, arc: PAL.jade },
-               { idx: 2, side: 1, ang: 0.74, hx: 0.94, hy: 0.96, hs: 0.8, eye: PAL.purple, arc: PAL.purple },
-               { idx: 1, side: 0, ang: 0, hx: 1.2, hy: 0, hs: 0.88, eye: PAL.blood, arc: PAL.gold }];
+            : level === 9
+              ? [{ idx: 0, side: -1, ang: -0.78, hx: 0.96, hy: -1.02, hs: 0.82, eye: PAL.jade, arc: PAL.jade },
+                 { idx: 2, side: 1, ang: 0.78, hx: 0.96, hy: 1.02, hs: 0.82, eye: PAL.purple, arc: PAL.purple },
+                 { idx: 1, side: 0, ang: 0, hx: 1.24, hy: 0, hs: 0.9, eye: PAL.blood, arc: PAL.gold }]
+              : [{ idx: 0, side: -1, ang: -0.74, hx: 0.94, hy: -0.96, hs: 0.8, eye: PAL.jade, arc: PAL.jade },
+                 { idx: 2, side: 1, ang: 0.74, hx: 0.94, hy: 0.96, hs: 0.8, eye: PAL.purple, arc: PAL.purple },
+                 { idx: 1, side: 0, ang: 0, hx: 1.2, hy: 0, hs: 0.88, eye: PAL.blood, arc: PAL.gold }];
         if (!rig.headAim) rig.headAim = [0, 0, 0];
         rig.headCount = headDefs.length;
         rig.heads = [];
-        rig.soulShadowHeads = level === 7 ? 2 : (level === 8 ? 3 : 0);
+        rig.soulShadowHeads = level === 7 ? 2 : (level >= 8 ? 3 : 0);
 
         // Shoulder/trapezius mass the necks grow out of (Lv6+, bigger
         // Lv7 soul / Lv8 king): bone-muscle transition, mane fringe.
         if (level >= 6) {
-          const shW = level === 6 ? 0.8 : (level === 7 ? 0.88 : 0.96);
+          const shW = level === 6 ? 0.8 : (level === 7 ? 0.88 : (level === 9 ? 1.04 : 0.96));
           ctx.fillStyle = furMid; ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
           ctx.beginPath();
           ctx.ellipse(r * 0.44, 0, r * 0.66, r * shW, 0, 0, Math.PI * 2);
@@ -2274,7 +2451,7 @@
           const hy = hd.hy * r + Math.sin(hAng) * hLunge * r * 0.26;
           const dx = hx - bx, dy = hy - by, dl = Math.hypot(dx, dy) || 1;
           const nx = -dy / dl, ny = dx / dl;
-          const wB = r * (level === 7 ? 0.4 : 0.36), wH = r * 0.27 * hd.hs + r * 0.05;
+          const wB = r * (level === 9 ? 0.42 : (level === 7 ? 0.4 : 0.36)), wH = r * 0.27 * hd.hs + r * 0.05;
           const ex = hx - dx / dl * r * 0.3, ey = hy - dy / dl * r * 0.3;
           ctx.fillStyle = furMid; ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
           ctx.beginPath();
@@ -2338,13 +2515,13 @@
           // retained): attached to the neck, never a shadow wolf.
           if (level >= 7 && !hurtFlash) {
             ctx.save();
-            const fN = level === 7 ? 3 : 2;
+            const fN = level === 8 ? 2 : 3;
             for (let k = 0; k < fN; k++) {
               const f = 0.25 + k * 0.3;
               const px = bx + (ex - bx) * f + nx * (hd.side || 1) * wB * 1.08;
               const py = by + (ey - by) * f + ny * (hd.side || 1) * wB * 1.08;
               const fl = (0.8 + 0.35 * Math.sin(t * 7 + hd.idx * 2.2 + k * 1.9)) * r * 0.32;
-              ctx.globalAlpha = level === 7 ? 0.9 : 0.5;
+              ctx.globalAlpha = level === 7 ? 0.9 : (level === 9 ? 0.65 : 0.5);
               ctx.fillStyle = k % 2 ? PAL.moon : PAL.jade;
               ctx.beginPath();
               ctx.moveTo(px - dx / dl * fl, py - dy / dl * fl);
@@ -2388,8 +2565,9 @@
             }
             ctx.restore();
           }
-          // Lv8 王變: gold king ring + crown ticks behind centre head.
-          if (level === 8 && hd.side === 0 && !hurtFlash) {
+          // Lv8+ 王變: gold king ring + crown ticks behind centre head
+          // (Lv9 王變印記 retained on the pack core).
+          if (level >= 8 && hd.side === 0 && !hurtFlash) {
             ctx.save();
             ctx.strokeStyle = PAL.gold; ctx.globalAlpha = 0.7; ctx.lineWidth = 3;
             ctx.beginPath(); ctx.arc(-r * 0.08, 0, r * 0.98, Math.PI * 0.42, Math.PI * 1.58); ctx.stroke();
@@ -2598,7 +2776,7 @@
             ctx.save();
             if (level <= 5 || hd.side === 0) { ctx.shadowColor = PAL.moon; ctx.shadowBlur = 8; }
             ctx.fillStyle = PAL.moon;
-            const fx2 = headX + r * 0.3, fs = r * (level === 8 && hd.side === 0 ? 0.17 : 0.13);
+            const fx2 = headX + r * 0.3, fs = r * (level >= 8 && hd.side === 0 ? 0.17 : 0.13);
             ctx.beginPath();
             ctx.moveTo(fx2 + fs, 0); ctx.lineTo(fx2, -fs * 0.7);
             ctx.lineTo(fx2 - fs, 0); ctx.lineTo(fx2, fs * 0.7);
@@ -2669,642 +2847,28 @@
       }
 
       if (level >= 10) {
-        // ---- 人變: upright human, white hair, wolf ears, moon mark,
-        // gold 天輪, three orbiting wolf souls. Victory/form only. ----
+        // ---- 人變: the three heads and shadow wolves have fused into
+        // an upright human form (white hair, wolf ears, demon-glow
+        // eyes, robe, arms, legs, moon-gate 天輪, three orbiting wolf
+        // souls). Moonlight/demon-qi/wolf-soul transition retained;
+        // clearly a wolf become human, not a stretched wolf body.
+        // Form/victory only: no new human combat. Animated idle
+        // breathing, robe + hair-tail sway, orbiting souls (shared
+        // _drawHumanForm with the victory overlay). Visual only.
         ctx.save();
         ctx.rotate(-p.angle); // stand upright regardless of facing
-        const hs = r * 1.15;
-        // 天輪: concentric gold rings + star ticks.
-        ctx.strokeStyle = PAL.gold; ctx.globalAlpha = 0.8; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.arc(0, -hs * 0.1, hs * 1.55, 0, Math.PI * 2); ctx.stroke();
-        ctx.globalAlpha = 0.45; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(0, -hs * 0.1, hs * 1.38, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = PAL.moon;
-        for (let k = 0; k < 8; k++) {
-          const a = t * 0.5 + k * Math.PI / 4;
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * hs * 1.55, -hs * 0.1 + Math.sin(a) * hs * 1.55, 2.6, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        // Three wolf souls orbiting.
-        for (let k = 0; k < 3; k++) {
-          const a = t * 1.9 + k * (Math.PI * 2 / 3);
-          const sx = Math.cos(a) * hs * 1.28, sy = -hs * 0.1 + Math.sin(a) * hs * 1.28;
-          ctx.save();
-          ctx.translate(sx, sy); ctx.rotate(a + Math.PI / 2);
-          ctx.globalAlpha = 0.9; ctx.fillStyle = PAL.jade;
-          ctx.shadowColor = PAL.jade; ctx.shadowBlur = 12;
-          ctx.beginPath(); ctx.ellipse(0, 0, hs * 0.3, hs * 0.16, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.ellipse(hs * 0.3, 0, hs * 0.15, hs * 0.12, 0, 0, Math.PI * 2); ctx.fill();
-          for (const sgn of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(hs * 0.24, sgn * hs * 0.08);
-            ctx.lineTo(hs * 0.38, sgn * hs * 0.26);
-            ctx.lineTo(hs * 0.42, sgn * hs * 0.04);
-            ctx.closePath(); ctx.fill();
-          }
-          ctx.restore();
-        }
-        // Robe silhouette, shoulders wide, waist narrow.
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = PAL.ink; ctx.strokeStyle = PAL.gold; ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(-hs * 0.42, -hs * 0.42);
-        ctx.quadraticCurveTo(0, -hs * 0.58, hs * 0.42, -hs * 0.42);
-        ctx.lineTo(hs * 0.3, hs * 0.15);
-        ctx.lineTo(hs * 0.52, hs * 1.05);
-        ctx.quadraticCurveTo(0, hs * 1.22, -hs * 0.52, hs * 1.05);
-        ctx.lineTo(-hs * 0.3, hs * 0.15);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        // White hair flowing + wolf ears + face.
-        ctx.fillStyle = PAL.frost;
-        ctx.beginPath();
-        ctx.moveTo(-hs * 0.3, -hs * 0.95);
-        ctx.quadraticCurveTo(-hs * 0.62, -hs * 0.2, -hs * 0.48, hs * 0.55);
-        ctx.quadraticCurveTo(-hs * 0.2, hs * 0.1, -hs * 0.16, -hs * 0.5);
-        ctx.closePath(); ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(hs * 0.3, -hs * 0.95);
-        ctx.quadraticCurveTo(hs * 0.62, -hs * 0.2, hs * 0.48, hs * 0.55);
-        ctx.quadraticCurveTo(hs * 0.2, hs * 0.1, hs * 0.16, -hs * 0.5);
-        ctx.closePath(); ctx.fill();
-        for (const sgn of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(sgn * hs * 0.1, -hs * 0.98);
-          ctx.lineTo(sgn * hs * 0.3, -hs * 1.34);
-          ctx.lineTo(sgn * hs * 0.36, -hs * 0.88);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-        ctx.beginPath(); ctx.ellipse(0, -hs * 0.78, hs * 0.24, hs * 0.3, 0, 0, Math.PI * 2);
-        ctx.fillStyle = '#f6e8d8'; ctx.fill();
-        ctx.fillStyle = PAL.blood;
-        ctx.beginPath();
-        ctx.arc(-hs * 0.09, -hs * 0.8, 2.6, 0, Math.PI * 2);
-        ctx.arc(hs * 0.09, -hs * 0.8, 2.6, 0, Math.PI * 2);
-        ctx.fill();
-        // Moon mark on chest （月變 retained).
-        ctx.save();
-        ctx.translate(0, -hs * 0.05); ctx.rotate(Math.PI / 2);
-        ctx.fillStyle = PAL.moon; ctx.shadowColor = PAL.moon; ctx.shadowBlur = 12;
-        ctx.beginPath();
-        ctx.arc(0, 0, hs * 0.2, 0, Math.PI * 2);
-        ctx.arc(hs * 0.1, -hs * 0.06, hs * 0.17, 0, Math.PI * 2);
-        ctx.fill('evenodd');
+        const hs = r * 0.66;
+        const anim = this._drawHumanForm(ctx, hs, t, hurtFlash, moving, p.vx);
         ctx.restore();
-        ctx.restore();
-        ctx.restore();
+        ctx.restore(); // player translate
+        const rigH = cs.rigLv1 || (cs.rigLv1 = {});
+        Object.assign(rigH, { objLevel: 10, objR: r, objLen: 1, objWid: 1,
+          headCount: 1, soulShadowHeads: 3,
+          parts: ['shadow', 'moonGate', 'wolfSouls', 'backHair', 'farArm',
+            'legs', 'robe', 'nearArm', 'ears', 'face', 'frontHair', 'eyes'],
+          human: anim });
         return;
       }
-
-      // ---- z1 anchor body ----
-      // Tail: cub short curled, blood wolf long flame tail.
-      ctx.save();
-      ctx.translate(-r * 0.72 * shape.len, 0);
-      ctx.rotate(wag + (cub ? 0.5 : 0));
-      ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -r * (level <= 5 ? 0.34 : 0.26));
-      ctx.quadraticCurveTo(-r * 0.8 * shape.tail, -r * (cub ? 0.62 : 0.46), -r * 1.18 * shape.tail, cub ? -r * 0.3 : 0);
-      ctx.quadraticCurveTo(-r * 0.8 * shape.tail, r * 0.46, 0, r * (level <= 5 ? 0.34 : 0.26));
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = accentCol;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.78 * shape.tail, -r * 0.2);
-      ctx.quadraticCurveTo(-r * 1.05 * shape.tail, -r * 0.1, -r * 1.18 * shape.tail, cub ? -r * 0.3 : 0);
-      ctx.quadraticCurveTo(-r * 1.05 * shape.tail, r * 0.18, -r * 0.78 * shape.tail, r * 0.2);
-      ctx.quadraticCurveTo(-r * 0.9 * shape.tail, 0, -r * 0.78 * shape.tail, -r * 0.2);
-      ctx.fill();
-      if (level <= 5) {
-        // Layered tail fur: swept strands toward the tip.
-        ctx.save(); ctx.lineCap = 'round';
-        const tailCols = cub ? ['rgba(255,255,255,0.85)', 'rgba(174,191,202,0.8)', 'rgba(11,12,16,0.28)']
-          : ['rgba(200,25,25,0.55)', 'rgba(242,245,248,0.5)', 'rgba(0,0,0,0.55)'];
-        for (let k = 0; k < 7; k++) {
-          const fy = -0.3 + k * 0.1;
-          ctx.strokeStyle = tailCols[k % 3];
-          ctx.lineWidth = Math.max(1.3, r * 0.055);
-          ctx.beginPath();
-          ctx.moveTo(-r * 0.12, r * fy * 0.7);
-          ctx.quadraticCurveTo(-r * 0.62 * shape.tail, r * fy * 1.5 + Math.sin(t * 5.2 + k) * r * 0.04,
-            -r * (1.02 + 0.1 * Math.sin(k * 2.1)) * shape.tail, r * fy * 0.55 + (cub ? -r * 0.16 : 0));
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-      ctx.restore();
-
-      // Legs (cub short).
-      ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 1.6;
-      const legSpread = level <= 5 ? (cub ? 0.66 : 0.68) : 0.58;
-      const legFx = level <= 5 ? 0.55 : 0.42, legBx = level <= 5 ? -0.58 : -0.5;
-      const legs = [
-        [r * legFx * shape.len, -r * legSpread, trot], [r * legFx * shape.len, r * legSpread, -trot],
-        [r * legBx * shape.len, -r * (legSpread - 0.03), -trot], [r * legBx * shape.len, r * (legSpread - 0.03), trot],
-      ];
-      for (const leg of legs) {
-        ctx.beginPath();
-        ctx.ellipse(leg[0] + leg[2] * r * 0.14, leg[1],
-          r * (level <= 5 ? 0.32 : (cub ? 0.24 : 0.3)), r * (level <= 5 ? 0.2 : 0.16), 0, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
-      }
-      if (level <= 5) {
-        // Art v2: thigh/shoulder muscle shading + paw toes and claws.
-        ctx.save(); ctx.lineCap = 'round';
-        const detailA = hurtFlash ? 0.3 : 1;
-        for (const leg of legs) {
-          const lx = leg[0] + leg[2] * r * 0.14, ly = leg[1];
-          const mg = ctx.createRadialGradient(lx - r * 0.08, ly - r * 0.05, r * 0.03, lx, ly, r * 0.34);
-          mg.addColorStop(0, cub ? `rgba(255,255,255,${0.75 * detailA})` : `rgba(200,25,25,${0.34 * detailA})`);
-          mg.addColorStop(0.65, cub ? `rgba(174,191,202,${0.4 * detailA})` : `rgba(0,0,0,${0.4 * detailA})`);
-          mg.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = mg;
-          ctx.beginPath(); ctx.ellipse(lx, ly, r * (cub ? 0.27 : 0.35), r * 0.2, 0, 0, Math.PI * 2); ctx.fill();
-          // Toes + claws at paw front.
-          ctx.fillStyle = cub ? PAL.frost : '#e8dcc8';
-          ctx.strokeStyle = 'rgba(11,12,16,0.65)'; ctx.lineWidth = 1;
-          const clawN = cub ? 2 : 3, clawL = r * (cub ? 0.1 : 0.17);
-          for (let c = 0; c < clawN; c++) {
-            const cy = ly + (c - (clawN - 1) / 2) * r * 0.11;
-            ctx.beginPath();
-            ctx.moveTo(lx + r * 0.16, cy - r * 0.035);
-            ctx.lineTo(lx + r * 0.16 + clawL, cy);
-            ctx.lineTo(lx + r * 0.16, cy + r * 0.035);
-            ctx.closePath(); ctx.fill(); ctx.stroke();
-          }
-          ctx.strokeStyle = cub ? 'rgba(11,12,16,0.35)' : 'rgba(242,245,248,0.4)';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.moveTo(lx + r * 0.05, ly - r * 0.09); ctx.lineTo(lx + r * 0.18, ly - r * 0.07); ctx.stroke();
-        }
-        ctx.restore();
-      }
-      // Lv3+ front-paw dust lines while moving （脊變伴隨塵線， local).
-      if (mod.ji && moving > 0.2) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(242,245,248,0.4)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-        for (const sgn of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(r * 0.35 * shape.len, sgn * r * legSpread);
-          ctx.lineTo(r * 0.05, sgn * r * (legSpread + 0.14));
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // Neck mane ruff (cub: soft round ruff, few spikes).
-      const spikes = cub ? 7 : (level <= 5 ? 11 : 12);
-      const maneOuter = r * (cub ? 0.58 : level <= 5 ? 0.78 : 0.86 + (level - 4) * 0.03);
-      ctx.fillStyle = maneCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (let i = 0; i < spikes * 2; i++) {
-        const a = (i / (spikes * 2)) * Math.PI * 2;
-        const rad = i % 2 === 0 ? maneOuter : maneOuter * (cub ? 0.86 : 0.72);
-        const mx = r * 0.3 * shape.len + Math.cos(a) * rad * 0.92;
-        const my = Math.sin(a) * rad;
-        if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
-      }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-
-      // Body.
-      ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine;
-      ctx.lineWidth = 2.2 + level * 0.1 + (level <= 5 ? 1.1 : 0);
-      ctx.beginPath();
-      ctx.moveTo(r * 0.82 * shape.len, 0);
-      ctx.quadraticCurveTo(r * 0.6 * shape.len, -r * shape.wid, -r * 0.12 * shape.len, -r * (shape.wid + 0.02));
-      ctx.quadraticCurveTo(-r * 0.85 * shape.len, -r * 0.42, -r * shape.len, 0);
-      ctx.quadraticCurveTo(-r * 0.85 * shape.len, r * 0.42, -r * 0.12 * shape.len, r * (shape.wid + 0.02));
-      ctx.quadraticCurveTo(r * 0.6 * shape.len, r * shape.wid, r * 0.82 * shape.len, 0);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Frost chest patch Lv4+ (black/white fur read at small size).
-      if (level >= 4) {
-        ctx.fillStyle = 'rgba(242,245,248,0.82)';
-        ctx.beginPath();
-        ctx.ellipse(r * 0.42 * shape.len, 0, r * 0.34, r * shape.wid * 0.62, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Spine line + branching marks Lv3+ (retained afterwards).
-      if (level >= 3) {
-        ctx.strokeStyle = level === 3 ? '#8fa5b3' : level <= 5 ? PAL.blood : (level >= 8 ? PAL.purple : PAL.jade); ctx.globalAlpha = 0.8;
-        ctx.lineWidth = Math.max(1.4, r * 0.08); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(-r * 0.72 * shape.len, 0); ctx.lineTo(r * 0.42 * shape.len, 0); ctx.stroke();
-        ctx.lineWidth = Math.max(1.3, r * 0.07);
-        for (const bx of [-0.45, -0.12, 0.2]) {
-          ctx.beginPath();
-          ctx.moveTo(r * bx * shape.len, 0); ctx.lineTo(r * (bx - 0.2) * shape.len, -r * 0.32);
-          ctx.moveTo(r * bx * shape.len, 0); ctx.lineTo(r * (bx - 0.2) * shape.len, r * 0.32);
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-      }
-
-      if (level <= 5) {
-        // Art v2 phase 1 body pass: layered fur, muscle weight, blood
-        // scars (Lv4-5) and local demon-aura wisps. Local radius only.
-        ctx.save(); ctx.lineCap = 'round';
-        const detailA = hurtFlash ? 0.3 : 1;
-        // Shoulder + hip muscle masses with rim light.
-        for (const m of [[0.34, 0.4], [-0.46, 0.36]]) {
-          const mx = r * m[0] * shape.len;
-          const mg = ctx.createRadialGradient(mx - r * 0.1, -r * 0.14, r * 0.04, mx, 0, r * m[1] * 1.5);
-          mg.addColorStop(0, cub ? `rgba(255,255,255,${0.8 * detailA})` : `rgba(120,20,28,${0.55 * detailA})`);
-          mg.addColorStop(0.55, cub ? `rgba(201,212,220,${0.45 * detailA})` : `rgba(33,19,24,${0.35 * detailA})`);
-          mg.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = mg;
-          ctx.beginPath(); ctx.ellipse(mx, 0, r * m[1] * 1.35, r * shape.wid * 0.92, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = cub ? `rgba(11,12,16,${0.3 * detailA})` : `rgba(200,25,25,${0.5 * detailA})`;
-          ctx.lineWidth = Math.max(1.4, r * 0.06);
-          ctx.beginPath(); ctx.arc(mx, 0, r * m[1], -1.15, 1.15); ctx.stroke();
-          ctx.beginPath(); ctx.arc(mx, 0, r * m[1], Math.PI - 1.0, Math.PI + 1.0); ctx.stroke();
-        }
-        // Layered fur strands swept backward along the flank.
-        const furCols = cub
-          ? [`rgba(255,255,255,${0.9 * detailA})`, `rgba(215,226,234,${0.85 * detailA})`, `rgba(150,168,182,${0.75 * detailA})`]
-          : [`rgba(87,18,25,${0.9 * detailA})`, `rgba(200,25,25,${0.5 * detailA})`, `rgba(242,245,248,${0.42 * detailA})`];
-        const rows = cub ? 5 : 6;
-        for (let row = 0; row < rows; row++) {
-          const fy = (row - (rows - 1) / 2) / rows;
-          for (let k = 0; k < 6; k++) {
-            const fx = (0.62 - k * 0.24) * shape.len;
-            const sway = Math.sin(t * 4.4 + row * 1.3 + k * 0.9) * r * 0.035 * (0.4 + moving);
-            ctx.strokeStyle = furCols[(row + k) % 3];
-            ctx.lineWidth = Math.max(1.9, r * (cub ? 0.085 : 0.095));
-            ctx.beginPath();
-            ctx.moveTo(r * fx, r * fy * shape.wid * 1.55);
-            ctx.quadraticCurveTo(r * (fx - 0.16 * shape.len), r * fy * shape.wid * 1.8 + sway,
-              r * (fx - (cub ? 0.3 : 0.4) * shape.len), r * fy * shape.wid * 1.45 + sway * 1.6);
-            ctx.stroke();
-          }
-        }
-        // Belly shade + back rim light for weight.
-        ctx.strokeStyle = cub ? `rgba(120,140,158,${0.55 * detailA})` : `rgba(0,0,0,${0.65 * detailA})`;
-        ctx.lineWidth = Math.max(2, r * 0.1);
-        ctx.beginPath();
-        ctx.moveTo(r * 0.55 * shape.len, r * shape.wid * 0.72);
-        ctx.quadraticCurveTo(0, r * (shape.wid + 0.06), -r * 0.7 * shape.len, r * 0.3);
-        ctx.stroke();
-        ctx.strokeStyle = cub ? `rgba(255,255,255,${0.95 * detailA})` : `rgba(246,232,177,${0.4 * detailA})`;
-        ctx.lineWidth = Math.max(1.6, r * 0.07);
-        ctx.beginPath();
-        ctx.moveTo(r * 0.6 * shape.len, -r * shape.wid * 0.66);
-        ctx.quadraticCurveTo(-r * 0.05 * shape.len, -r * (shape.wid + 0.05), -r * 0.78 * shape.len, -r * 0.26);
-        ctx.stroke();
-        if (!cub) {
-          // Blood scars on the flank (dried dark + fresh red edge).
-          for (let k = 0; k < 3; k++) {
-            const sx = r * (-0.05 - k * 0.17) * shape.len, sy = -r * (0.3 - k * 0.22);
-            ctx.strokeStyle = `rgba(40,4,8,${0.9 * detailA})`;
-            ctx.lineWidth = Math.max(2.2, r * 0.09);
-            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - r * 0.3, sy + r * 0.34); ctx.stroke();
-            ctx.strokeStyle = `rgba(200,25,25,${0.85 * detailA})`;
-            ctx.lineWidth = Math.max(1.2, r * 0.045);
-            ctx.beginPath(); ctx.moveTo(sx + r * 0.03, sy + r * 0.02); ctx.lineTo(sx - r * 0.26, sy + r * 0.34); ctx.stroke();
-          }
-          // Demon-aura wisps curling off the back (local).
-          for (let k = 0; k < 4; k++) {
-            const ax = r * (0.45 - k * 0.34) * shape.len;
-            const lift = Math.sin(t * 3.4 + k * 1.8) * r * 0.1;
-            ctx.strokeStyle = `rgba(200,25,25,${(0.4 - k * 0.06) * detailA})`;
-            ctx.lineWidth = Math.max(1.8, r * 0.08);
-            ctx.beginPath();
-            ctx.moveTo(ax, -r * shape.wid * 0.8);
-            ctx.quadraticCurveTo(ax - r * 0.22, -r * (shape.wid + 0.42) + lift, ax - r * 0.52, -r * (shape.wid + 0.3) + lift * 1.7);
-            ctx.stroke();
-          }
-        } else {
-          // Cub cheek/chest fluff tufts (soft, jade-tipped).
-          ctx.strokeStyle = `rgba(31,163,116,${0.5 * detailA})`;
-          ctx.lineWidth = Math.max(1.4, r * 0.06);
-          for (const sgn of [-1, 1]) for (let k = 0; k < 3; k++) {
-            ctx.beginPath();
-            ctx.moveTo(r * (0.42 - k * 0.13) * shape.len, sgn * r * shape.wid * 0.8);
-            ctx.quadraticCurveTo(r * (0.3 - k * 0.13) * shape.len, sgn * r * (shape.wid + 0.2),
-              r * (0.16 - k * 0.13) * shape.len, sgn * r * (shape.wid + 0.12));
-            ctx.stroke();
-          }
-        }
-        ctx.restore();
-      }
-
-      // ---- z2 module: 脊變 sawtooth spine (Lv3 micro 3 spikes, grows) ----
-      if (mod.ji) {
-        const count = level === 3 ? 3 : (level <= 5 ? 5 : 6);
-        const spikeH = r * (level === 3 ? 0.44 : level <= 5 ? 0.46 : (level >= 8 ? 0.44 : 0.34)) * (1 + gNode * 0.08);
-        const spikeBase = level <= 5 ? 0.4 : 0.3;
-        ctx.fillStyle = level <= 5 ? '#e8dcc8' : maneCol;
-        ctx.strokeStyle = level >= 8 ? PAL.purple : inkLine;
-        ctx.lineWidth = level <= 5 ? 2 : 1.3;
-        for (let i = 0; i < count; i++) {
-          const bx = (-0.62 + i * (1.0 / Math.max(1, count - 1))) * shape.len;
-          for (const sgn of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(r * bx, sgn * r * spikeBase);
-            ctx.lineTo(r * (bx - 0.16), sgn * (r * spikeBase + spikeH));
-            ctx.lineTo(r * (bx + 0.15), sgn * r * (spikeBase + 0.06));
-            ctx.closePath(); ctx.fill(); ctx.stroke();
-          }
-        }
-      }
-
-      // ---- z2 module: 月變 chest crescent (Lv4+, retained, Lv9 stronger) ----
-      if (mod.yue) {
-        ctx.save();
-        ctx.translate(r * 0.34 * shape.len, 0);
-        ctx.rotate(Math.PI / 2);
-        const moonR = r * (level >= 9 ? 0.42 : level >= 5 ? 0.36 : 0.3);
-        ctx.fillStyle = PAL.moon;
-        ctx.shadowColor = PAL.moon;
-        ctx.shadowBlur = level >= 5 ? 14 : 9;
-        ctx.beginPath();
-        ctx.arc(0, 0, moonR, 0, Math.PI * 2);
-        ctx.arc(moonR * 0.5, -moonR * 0.32, moonR * 0.85, 0, Math.PI * 2);
-        ctx.fill('evenodd');
-        ctx.restore();
-        if (level >= 9) {
-          ctx.save();
-          ctx.strokeStyle = PAL.moon; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.arc(r * 0.34 * shape.len, 0, r * 0.62, t * 1.2, t * 1.2 + Math.PI * 1.4); ctx.stroke();
-          ctx.restore();
-        }
-      }
-
-      // Head(s).
-      const drawHead = () => {
-        if (level >= 6) {
-          const hornS = level >= 8 ? 1.3 : 0.82 + gNode * 0.14 + (level === 7 ? 0.18 : 0);
-          ctx.strokeStyle = accentCol;
-          ctx.lineWidth = Math.max(2.4, r * 0.15); ctx.lineCap = 'round';
-          for (const sgn of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(r * 0.52, sgn * r * 0.36);
-            ctx.quadraticCurveTo(r * 0.22, sgn * r * 0.92 * hornS, -r * 0.08, sgn * r * 1.04 * hornS);
-            ctx.stroke();
-          }
-        }
-        // Ears: cub short/round, later tall pointed.
-        for (const sgn of [-1, 1]) {
-          ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 2;
-          ctx.beginPath();
-          if (cub) {
-            ctx.moveTo(r * (shape.headX - 0.18), sgn * r * 0.3);
-            ctx.lineTo(r * (shape.headX + 0.02), sgn * r * 0.82);
-            ctx.lineTo(r * (shape.headX + 0.3), sgn * r * 0.26);
-            ctx.closePath();
-          } else {
-            ctx.moveTo(r * 0.5, sgn * r * 0.3);
-            ctx.lineTo(r * 0.86, sgn * r * shape.ear);
-            ctx.lineTo(r * 1.02, sgn * r * 0.22);
-            ctx.closePath();
-          }
-          ctx.fill(); ctx.stroke();
-          ctx.fillStyle = accentCol;
-          ctx.beginPath();
-          if (cub) {
-            ctx.moveTo(r * (shape.headX - 0.06), sgn * r * 0.36);
-            ctx.lineTo(r * (shape.headX + 0.04), sgn * r * 0.68);
-            ctx.lineTo(r * (shape.headX + 0.2), sgn * r * 0.32);
-            ctx.closePath();
-          } else {
-            ctx.moveTo(r * 0.66, sgn * r * 0.34);
-            ctx.lineTo(r * 0.86, sgn * r * shape.ear * 0.8);
-            ctx.lineTo(r * 0.92, sgn * r * 0.3);
-            ctx.closePath();
-          }
-          ctx.fill();
-        }
-        // Skull (cub big round head).
-        ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = level <= 5 ? 3.2 : 2.2;
-        ctx.beginPath();
-        ctx.ellipse(r * shape.headX, 0, r * shape.headR, r * shape.headR * 0.94, 0, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
-        // Muzzle (cub short round, blood wolf long).
-        ctx.beginPath();
-        const mz = shape.muzzle;
-        const mzW = level === 1 ? 0.22 : level <= 3 ? 0.36 : level <= 5 ? 0.32 : 0.28;
-        ctx.moveTo(r * (shape.headX + 0.18), -r * mzW);
-        ctx.quadraticCurveTo(r * (mz - 0.26), -r * mzW * 0.68, r * (mz - 0.04), -r * 0.06);
-        ctx.lineTo(r * mz, 0);
-        ctx.lineTo(r * (mz - 0.04), r * 0.06);
-        ctx.quadraticCurveTo(r * (mz - 0.26), r * mzW * 0.68, r * (shape.headX + 0.18), r * mzW);
-        ctx.quadraticCurveTo(r * (shape.headX + 0.32), 0, r * (shape.headX + 0.18), -r * mzW);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = p.bloodBoilGlowTimer > 0 ? PAL.blood : PAL.ink;
-        ctx.beginPath();
-        ctx.ellipse(r * (mz - 0.03), 0, r * 0.1, r * 0.085, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // ---- z2 module: 牙變 fangs (Lv2 micro white teeth, grows) ----
-        const fangBase = level === 1 ? 0.05 : level === 2 ? 0.26 : level === 3 ? 0.3
-          : level <= 5 ? 0.32 : 0.2;
-        const fang = r * fangBase * (gNode >= 1 && level <= 8 ? 1.4 : 1);
-        const fangY = level <= 5 ? 0.2 : 0.14;
-        ctx.fillStyle = PAL.frost;
-        ctx.strokeStyle = inkLine; ctx.lineWidth = level <= 5 ? 1.6 : 1;
-        for (const sgn of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(r * (mz - 0.46), sgn * r * fangY);
-          ctx.lineTo(r * (mz - 0.28), sgn * (r * fangY + fang));
-          ctx.lineTo(r * (mz - 0.16), sgn * r * (fangY - 0.03));
-          ctx.closePath(); ctx.fill(); if (level <= 5) ctx.stroke();
-        }
-        // Forehead mark Lv5+ retained (moon-gold diamond).
-        if (level >= 5) {
-          ctx.fillStyle = PAL.moon;
-          ctx.beginPath();
-          ctx.moveTo(r * (shape.headX + 0.02), 0);
-          ctx.lineTo(r * (shape.headX - 0.1), -r * 0.13);
-          ctx.lineTo(r * (shape.headX - 0.22), 0);
-          ctx.lineTo(r * (shape.headX - 0.1), r * 0.13);
-          ctx.closePath(); ctx.fill();
-        }
-        if (level <= 5) {
-          // Art v2 head pass: cheek ruff layers, forehead fur streaks,
-          // brow ridge, muzzle shading, mouth line, lower teeth.
-          ctx.save(); ctx.lineCap = 'round';
-          const detailA = hurtFlash ? 0.3 : 1;
-          for (const sgn of [-1, 1]) {
-            // Cheek ruff: three swept tufts per side.
-            for (let k = 0; k < 3; k++) {
-              ctx.strokeStyle = cub ? `rgba(174,191,202,${0.85 * detailA})` : `rgba(200,25,25,${0.55 * detailA})`;
-              ctx.lineWidth = Math.max(2.2, r * 0.1);
-              ctx.beginPath();
-              ctx.moveTo(r * (shape.headX - 0.05 - k * 0.13), sgn * r * (0.34 + k * 0.05));
-              ctx.quadraticCurveTo(r * (shape.headX - 0.42 - k * 0.1), sgn * r * (0.52 + k * 0.08),
-                r * (shape.headX - 0.62 - k * 0.08), sgn * r * (0.4 + k * 0.06));
-              ctx.stroke();
-            }
-            // Inner-ear fur lines.
-            ctx.strokeStyle = cub ? `rgba(31,163,116,${0.65 * detailA})` : `rgba(246,232,177,${0.55 * detailA})`;
-            ctx.lineWidth = Math.max(1.2, r * 0.05);
-            ctx.beginPath();
-            ctx.moveTo(r * (shape.headX + 0.02), sgn * r * 0.44);
-            ctx.lineTo(r * (shape.headX + (cub ? 0.14 : 0.3)), sgn * r * (cub ? 0.56 : 0.72));
-            ctx.stroke();
-            // Brow ridge (soft cub, fierce blood wolf).
-            ctx.strokeStyle = cub ? `rgba(11,12,16,${0.4 * detailA})` : `rgba(0,0,0,${0.85 * detailA})`;
-            ctx.lineWidth = Math.max(1.8, r * (cub ? 0.06 : 0.1));
-            ctx.beginPath();
-            ctx.moveTo(r * (shape.headX - 0.06), sgn * r * (cub ? 0.3 : 0.34));
-            ctx.lineTo(r * (shape.headX + 0.3), sgn * r * (cub ? 0.26 : 0.17));
-            ctx.stroke();
-          }
-          // Forehead fur streaks swept back.
-          for (let k = -1; k <= 1; k++) {
-            ctx.strokeStyle = cub ? `rgba(255,255,255,${0.9 * detailA})` : `rgba(87,18,25,${0.9 * detailA})`;
-            ctx.lineWidth = Math.max(1.4, r * 0.06);
-            ctx.beginPath();
-            ctx.moveTo(r * (shape.headX + 0.24), k * r * 0.13);
-            ctx.quadraticCurveTo(r * (shape.headX - 0.05), k * r * 0.2, r * (shape.headX - 0.34), k * r * 0.24);
-            ctx.stroke();
-          }
-          // Muzzle top shade + mouth line + lower teeth (Lv2+).
-          ctx.strokeStyle = cub ? `rgba(120,140,158,${0.6 * detailA})` : `rgba(242,245,248,${0.45 * detailA})`;
-          ctx.lineWidth = Math.max(1.4, r * 0.055);
-          ctx.beginPath();
-          ctx.moveTo(r * (shape.headX + 0.3), -r * 0.16);
-          ctx.quadraticCurveTo(r * (mz - 0.3), -r * 0.13, r * (mz - 0.1), -r * 0.04);
-          ctx.stroke();
-          ctx.strokeStyle = `rgba(11,12,16,${0.75 * detailA})`;
-          ctx.lineWidth = Math.max(1.4, r * 0.055);
-          for (const sgn of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(r * (mz - 0.06), sgn * r * 0.05);
-            ctx.quadraticCurveTo(r * (mz - 0.3), sgn * r * 0.15, r * (mz - 0.52), sgn * r * 0.13);
-            ctx.stroke();
-          }
-          if (level >= 2) {
-            ctx.fillStyle = `rgba(242,245,248,${0.95 * detailA})`;
-            for (const sgn of [-1, 1]) {
-              ctx.beginPath();
-              ctx.moveTo(r * (mz - 0.34), sgn * r * 0.12);
-              ctx.lineTo(r * (mz - 0.27), sgn * r * (0.12 + (cub ? 0.07 : 0.12)));
-              ctx.lineTo(r * (mz - 0.2), sgn * r * 0.11);
-              ctx.closePath(); ctx.fill();
-            }
-          }
-          // Nose highlight.
-          ctx.fillStyle = `rgba(255,255,255,${0.75 * detailA})`;
-          ctx.beginPath();
-          ctx.ellipse(r * (mz - 0.06), -r * 0.03, r * 0.035, r * 0.025, -0.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-        // Eyes + 瞳變 glow/trail (jade cub, blood from Lv4).
-        ctx.save();
-        const eyeCol = level <= 3 ? PAL.jade : PAL.blood;
-        ctx.shadowColor = eyeCol;
-        ctx.shadowBlur = mod.tong ? (gNode >= 1 && level <= 8 ? 18 : 13) : 7;
-        ctx.fillStyle = eyeCol;
-        const eyeR = Math.max(2.4, r * (level <= 5 ? 0.15 : (cub ? 0.13 : 0.12)));
-        ctx.beginPath();
-        ctx.arc(r * (shape.headX + 0.14), -r * 0.22, eyeR, 0, Math.PI * 2);
-        ctx.arc(r * (shape.headX + 0.14), r * 0.22, eyeR, 0, Math.PI * 2);
-        ctx.fill();
-        if (level <= 5) {
-          // Art v2: dark pupil + white catchlight so eyes read alive.
-          ctx.shadowBlur = 0;
-          ctx.fillStyle = PAL.ink;
-          ctx.beginPath();
-          ctx.ellipse(r * (shape.headX + 0.16), -r * 0.22, eyeR * 0.42, eyeR * (cub ? 0.55 : 0.8), 0, 0, Math.PI * 2);
-          ctx.ellipse(r * (shape.headX + 0.16), r * 0.22, eyeR * 0.42, eyeR * (cub ? 0.55 : 0.8), 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.95)';
-          ctx.beginPath();
-          ctx.arc(r * (shape.headX + 0.14) + eyeR * 0.34, -r * 0.22 - eyeR * 0.36, eyeR * 0.3, 0, Math.PI * 2);
-          ctx.arc(r * (shape.headX + 0.14) + eyeR * 0.34, r * 0.22 - eyeR * 0.36, eyeR * 0.3, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        if (mod.tong) {
-          ctx.strokeStyle = eyeCol; ctx.lineWidth = 2; ctx.lineCap = 'round';
-          ctx.globalAlpha = 0.55 + 0.35 * fireK;
-          for (const sgn of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(r * (shape.headX + 0.1), sgn * r * 0.22);
-            ctx.lineTo(r * (shape.headX - 0.28 - 0.2 * fireK), sgn * r * 0.3);
-            ctx.stroke();
-          }
-        }
-        ctx.restore();
-      };
-
-      if (level >= 6) {
-        const headLayout = level >= 8
-          ? [{ off: -1, ang: -0.9, px: 0.24, cy: -0.85, neckY: -0.72, size: 0.8 },
-             { off: 0, ang: 0, px: 0.24, cy: 0, neckY: 0, size: 0.8 },
-             { off: 1, ang: 0.9, px: 0.24, cy: 0.85, neckY: 0.72, size: 0.8 }]
-          : [{ off: -1, ang: -0.62, px: 0.28, cy: -0.6, neckY: -0.39, size: 0.9 },
-             { off: 1, ang: 0.62, px: 0.28, cy: 0.6, neckY: 0.39, size: 0.9 }];
-        for (const hd of headLayout) {
-          const aura = ctx.createRadialGradient(r * 0.92, hd.neckY * r, r * 0.1, r * 0.92, hd.neckY * r, r * 0.95);
-          aura.addColorStop(0, 'rgba(' + look.aura + ', 0.34)');
-          aura.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = aura;
-          ctx.beginPath(); ctx.arc(r * 0.92, hd.neckY * r, r * 0.95, 0, Math.PI * 2); ctx.fill();
-        }
-        ctx.lineCap = 'round';
-        for (const hd of headLayout) {
-          ctx.strokeStyle = maneCol; ctx.lineWidth = r * 0.58;
-          ctx.beginPath(); ctx.moveTo(r * 0.22, hd.off * r * 0.3); ctx.lineTo(r * 0.92, hd.neckY * r); ctx.stroke();
-          ctx.strokeStyle = bodyCol; ctx.lineWidth = r * 0.46;
-          ctx.beginPath(); ctx.moveTo(r * 0.22, hd.off * r * 0.3); ctx.lineTo(r * 0.92, hd.neckY * r); ctx.stroke();
-        }
-        for (const hd of headLayout) {
-          ctx.save();
-          ctx.translate(hd.px * r, hd.cy * r);
-          ctx.rotate(hd.ang);
-          ctx.scale(hd.size, hd.size);
-          ctx.translate(-hd.px * r, -hd.cy * r);
-          drawHead();
-          ctx.restore();
-        }
-      } else {
-        drawHead();
-      }
-
-      // ---- z2 attack arcs (visual only, local radius, on fire) ----
-      if (mod.ya && fireK > 0) {
-        ctx.save();
-        ctx.lineCap = 'round';
-        if (level >= 8) {
-          // 180° three-direction overlapping fan (presentation only).
-          for (const ca of [-1.05, 0, 1.05]) {
-            ctx.strokeStyle = ca === 0 ? PAL.gold : PAL.purple;
-            ctx.globalAlpha = 0.5 * fireK;
-            ctx.lineWidth = Math.max(3, r * 0.16);
-            ctx.beginPath();
-            ctx.arc(r * 0.3, 0, r * 2.25, ca - 0.55, ca + 0.55);
-            ctx.stroke();
-            ctx.globalAlpha = 0.28 * fireK;
-            ctx.lineWidth = Math.max(2, r * 0.1);
-            ctx.beginPath();
-            ctx.arc(r * 0.3, 0, r * 1.95, ca - 0.6, ca + 0.6);
-            ctx.stroke();
-          }
-        } else if (level >= 6) {
-          // Dual-head staggered arcs.
-          for (const sgn of [-1, 1]) {
-            ctx.strokeStyle = sgn < 0 ? PAL.jade : PAL.blood;
-            ctx.globalAlpha = 0.6 * fireK;
-            ctx.lineWidth = Math.max(3, r * 0.15);
-            ctx.beginPath();
-            ctx.arc(r * 0.55, sgn * r * 0.6, r * 1.55, sgn * 0.62 - 0.65, sgn * 0.62 + 0.65);
-            ctx.stroke();
-          }
-        } else {
-          // Lv2: two white micro tooth-blades; Lv4+: big blood claw arcs.
-          const arcCol = level <= 3 ? PAL.frost : PAL.blood;
-          ctx.strokeStyle = arcCol;
-          ctx.lineWidth = Math.max(2.4, r * (level <= 3 ? 0.1 : 0.17));
-          for (const sgn of [-1, 1]) {
-            ctx.globalAlpha = 0.75 * fireK;
-            ctx.beginPath();
-            ctx.arc(r * shape.headX, sgn * r * 0.18, r * (level <= 3 ? 1.05 : 1.5),
-              sgn * 0.25 - 0.55, sgn * 0.25 + 0.55);
-            ctx.stroke();
-          }
-        }
-        ctx.restore();
-      }
-
-      ctx.restore();
     }
     _drawProjectiles(ctx, engine) {
       for (const pr of engine.playerProjectiles) {
@@ -3393,67 +2957,431 @@
       }
     }
 
+    // Lv10 化形為人 object rig, shared by the in-world form and the
+    // victory / human-flash overlay so both show the same animated
+    // figure: moon-gate 天輪 behind, demon-qi converging, three wolf
+    // souls orbiting (depth-sorted around the body), long white back
+    // hair with phase-lagged sway, far arm, legs/boots, layered robe
+    // with waving hem, near arm, wolf ears, face with demon-glow eyes,
+    // forehead moon diamond, animated front hair locks. Idle breathing
+    // (chest/bob), blink, ear twitch. Flat fills only, no shadowBlur.
+    // hs = figure unit; origin at waist height. Returns anim state.
+    _drawHumanForm(ctx, hs, t, hurtFlash, moving, vx) {
+      const PAL = JB.PALETTE;
+      const baseA = ctx.globalAlpha;
+      const A = v => baseA * v;
+      const breath = Math.sin(t * 2.2);
+      const hairSway = Math.sin(t * 1.7);
+      const robeSway = Math.sin(t * 1.9 + 0.8);
+      const blink = (t % 4.1) < 0.11 ? 0.15 : 1;
+      const earTwitch = Math.max(0, Math.sin(t * 1.3)) > 0.985
+        ? Math.sin(t * 42) * 0.12 : 0;
+      const outline = hurtFlash ? PAL.blood : PAL.ink;
+      const robe = hurtFlash ? '#ffffff' : '#171126';
+      const robeFar = hurtFlash ? '#f2f2f2' : '#100b1c';
+      const robeLight = hurtFlash ? '#ffffff' : '#2c1e44';
+      const hair = hurtFlash ? '#ffffff' : PAL.frost;
+      const hairShade = hurtFlash ? '#f2f2f2' : '#b9c8d2';
+      const skin = hurtFlash ? '#ffffff' : '#f0d8c0';
+      ctx.save();
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.globalAlpha = A(1);
+
+      // Moon gate: pale moon disc + gold 天輪 rings + rotating ticks
+      // + crescent crown. Behind the figure, demon-qi converging in.
+      const gy = -hs * 0.12;
+      ctx.fillStyle = 'rgba(246,232,177,0.10)';
+      ctx.beginPath(); ctx.arc(0, gy, hs * 1.52, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(246,232,177,0.07)';
+      ctx.beginPath(); ctx.arc(-hs * 0.3, gy - hs * 0.35, hs * 1.05, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = PAL.gold; ctx.globalAlpha = A(0.85); ctx.lineWidth = Math.max(2.4, hs * 0.045);
+      ctx.beginPath(); ctx.arc(0, gy, hs * 1.7, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = A(0.4); ctx.lineWidth = Math.max(1.6, hs * 0.028);
+      ctx.beginPath(); ctx.arc(0, gy, hs * 1.54, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = A(0.75); ctx.strokeStyle = PAL.moon;
+      ctx.lineWidth = Math.max(2, hs * 0.04);
+      ctx.beginPath();
+      for (let k = 0; k < 12; k++) {
+        const a = t * 0.22 + k * Math.PI / 6;
+        ctx.moveTo(Math.cos(a) * hs * 1.7, gy + Math.sin(a) * hs * 1.7);
+        ctx.lineTo(Math.cos(a) * hs * 1.86, gy + Math.sin(a) * hs * 1.86);
+      }
+      ctx.stroke();
+      // Crescent at the top of the gate （月變 retained).
+      ctx.globalAlpha = A(0.95); ctx.fillStyle = PAL.moon;
+      ctx.beginPath();
+      ctx.arc(0, gy - hs * 1.7, hs * 0.17, 0, Math.PI * 2);
+      ctx.arc(hs * 0.08, gy - hs * 1.76, hs * 0.14, 0, Math.PI * 2);
+      ctx.fill('evenodd');
+      // Demon-qi spirals converging into the figure (purple, rotating).
+      ctx.strokeStyle = PAL.purple; ctx.lineWidth = Math.max(2, hs * 0.045);
+      for (let k = 0; k < 3; k++) {
+        ctx.globalAlpha = A(0.4);
+        const a0 = t * 1.15 + k * (Math.PI * 2 / 3);
+        ctx.beginPath();
+        ctx.arc(0, gy, hs * 1.32, a0, a0 + 1.5);
+        ctx.stroke();
+        ctx.globalAlpha = A(0.28);
+        ctx.beginPath();
+        ctx.arc(0, gy, hs * 1.05, a0 + 0.7, a0 + 1.9);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = A(1);
+
+      // Wolf souls orbiting, depth-sorted: back half now, front later.
+      const soulCols = [PAL.jade, PAL.purple, PAL.moon];
+      const souls = [];
+      for (let k = 0; k < 3; k++) {
+        const a = t * 1.55 + k * (Math.PI * 2 / 3);
+        souls.push({ a, x: Math.cos(a) * hs * 1.42,
+          y: gy + Math.sin(a) * hs * 1.42, col: soulCols[k], front: Math.sin(a) > 0.25 });
+      }
+      const drawSoul = so => {
+        ctx.save();
+        ctx.translate(so.x, so.y);
+        ctx.rotate(so.a + Math.PI / 2);
+        ctx.globalAlpha = A(0.32); ctx.fillStyle = so.col;
+        ctx.beginPath(); ctx.ellipse(0, 0, hs * 0.42, hs * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = A(0.92);
+        ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1.4, hs * 0.022);
+        // Flame tail, body, head, muzzle, ears: a wolf, not a blob.
+        ctx.fillStyle = so.col;
+        ctx.beginPath();
+        ctx.moveTo(-hs * 0.26, -hs * 0.1);
+        ctx.quadraticCurveTo(-hs * 0.62, Math.sin(t * 6 + so.a) * hs * 0.08, -hs * 0.26, hs * 0.1);
+        ctx.quadraticCurveTo(-hs * 0.38, 0, -hs * 0.26, -hs * 0.1);
+        ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, 0, hs * 0.3, hs * 0.17, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.lineWidth = Math.max(2, hs * 0.05); ctx.strokeStyle = so.col;
+        for (const lx of [0.16, -0.18]) for (const sgn of [-1, 1]) {
+          const sw2 = Math.sin(t * 8 + so.a + (lx > 0 ? 0 : Math.PI) + (sgn > 0 ? Math.PI : 0)) * hs * 0.05;
+          ctx.beginPath();
+          ctx.moveTo(hs * lx, sgn * hs * 0.12);
+          ctx.lineTo(hs * lx + sw2, sgn * hs * 0.26);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1.4, hs * 0.022);
+        ctx.beginPath(); ctx.ellipse(hs * 0.3, 0, hs * 0.16, hs * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(hs * 0.4, -hs * 0.07); ctx.lineTo(hs * 0.58, 0); ctx.lineTo(hs * 0.4, hs * 0.07);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(hs * 0.2, sgn * hs * 0.1);
+          ctx.lineTo(hs * 0.3, sgn * hs * 0.3);
+          ctx.lineTo(hs * 0.4, sgn * hs * 0.08);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = PAL.ink;
+          ctx.beginPath(); ctx.arc(hs * 0.36, sgn * hs * 0.06, Math.max(1.4, hs * 0.028), 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = so.col;
+        }
+        ctx.restore();
+      };
+      for (const so of souls) if (!so.front) drawSoul(so);
+
+      // Figure frame: breathing bob + slight lean with movement.
+      ctx.save();
+      const bob = breath * hs * 0.022 - Math.abs(Math.sin(t * 7)) * hs * 0.03 * (moving || 0);
+      ctx.translate(0, bob);
+      ctx.rotate(Math.max(-0.06, Math.min(0.06, (vx || 0) * 0.00012)));
+      ctx.scale(1 + 0.012 * breath, 1 + 0.008 * breath);
+
+      // Foot shadow (layered, under the robe hem).
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.beginPath(); ctx.ellipse(0, hs * 1.44 - bob, hs * 0.72, hs * 0.17, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(0, hs * 1.44 - bob, hs * 1.0, hs * 0.24, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Long white back hair: centre mass + two phase-lagged strands
+      // flowing past the waist, tips swaying.
+      ctx.fillStyle = hairShade; ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1.8, hs * 0.03);
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.3, -hs * 1.18);
+      ctx.quadraticCurveTo(-hs * 0.58, -hs * 0.4, -hs * (0.5 + 0.06 * hairSway), hs * 0.62);
+      ctx.quadraticCurveTo(-hs * 0.3, hs * 0.3, -hs * 0.24, -hs * 0.3);
+      ctx.quadraticCurveTo(0, -hs * 0.55, hs * 0.24, -hs * 0.3);
+      ctx.quadraticCurveTo(hs * 0.3, hs * 0.3, hs * (0.5 - 0.06 * hairSway), hs * 0.62);
+      ctx.quadraticCurveTo(hs * 0.58, -hs * 0.4, hs * 0.3, -hs * 1.18);
+      ctx.quadraticCurveTo(0, -hs * 1.42, -hs * 0.3, -hs * 1.18);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(120,140,158,0.6)'; ctx.lineWidth = Math.max(1.4, hs * 0.024);
+      for (const sgn of [-1, 1]) for (let k = 0; k < 3; k++) {
+        const ph = Math.sin(t * 1.7 - k * 0.7) * hs * 0.05;
+        ctx.beginPath();
+        ctx.moveTo(sgn * hs * (0.16 + k * 0.1), -hs * 1.05);
+        ctx.quadraticCurveTo(sgn * hs * (0.4 + k * 0.05) + ph, -hs * 0.2,
+          sgn * hs * (0.42 + k * 0.04) + ph * 1.8, hs * (0.35 + k * 0.14));
+        ctx.stroke();
+      }
+
+      // Far arm (left): wide sleeve + hand, swaying against the robe.
+      const drawArm = (sgn, col, sway) => {
+        const shx = sgn * hs * 0.4, shy = -hs * 0.58;
+        const hnx = sgn * hs * (0.66 + 0.03 * sway), hny = hs * (0.16 + 0.04 * Math.sin(t * 1.9 + sgn));
+        ctx.fillStyle = col; ctx.strokeStyle = outline; ctx.lineWidth = Math.max(2, hs * 0.032);
+        ctx.beginPath();
+        ctx.moveTo(shx, shy - hs * 0.08);
+        ctx.quadraticCurveTo(sgn * hs * 0.66, -hs * 0.3, hnx + sgn * hs * 0.1, hny - hs * 0.05);
+        ctx.quadraticCurveTo(hnx + sgn * hs * 0.04, hny + hs * 0.3, hnx - sgn * hs * 0.2, hny + hs * 0.34);
+        ctx.quadraticCurveTo(sgn * hs * 0.34, hs * 0.05, sgn * hs * 0.3, -hs * 0.3);
+        ctx.quadraticCurveTo(sgn * hs * 0.32, shy, shx, shy - hs * 0.08);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Gold cuff trim.
+        ctx.strokeStyle = PAL.gold; ctx.lineWidth = Math.max(2, hs * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(hnx + sgn * hs * 0.08, hny + hs * 0.02);
+        ctx.quadraticCurveTo(hnx - sgn * hs * 0.05, hny + hs * 0.2, hnx - sgn * hs * 0.18, hny + hs * 0.3);
+        ctx.stroke();
+        // Hand with finger lines.
+        ctx.fillStyle = skin; ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1.4, hs * 0.024);
+        ctx.beginPath(); ctx.ellipse(hnx, hny + hs * 0.08, hs * 0.085, hs * 0.11, sgn * 0.3, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(11,12,16,0.5)'; ctx.lineWidth = Math.max(1, hs * 0.016);
+        for (let k = -1; k <= 1; k++) {
+          ctx.beginPath();
+          ctx.moveTo(hnx + k * hs * 0.035, hny + hs * 0.12);
+          ctx.lineTo(hnx + k * hs * 0.045, hny + hs * 0.19);
+          ctx.stroke();
+        }
+      };
+      drawArm(-1, robeFar, -robeSway);
+
+      // Legs: trousers + boots under the robe skirt, stance apart,
+      // slight alternating lift while moving.
+      for (const sgn of [-1, 1]) {
+        const lift = Math.max(0, Math.sin(t * 7 + (sgn > 0 ? Math.PI : 0))) * hs * 0.05 * (moving || 0);
+        ctx.fillStyle = hurtFlash ? '#f2f2f2' : '#241c30';
+        ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1.8, hs * 0.03);
+        ctx.beginPath();
+        ctx.moveTo(sgn * hs * 0.08, hs * 0.5);
+        ctx.lineTo(sgn * hs * 0.3, hs * 0.5);
+        ctx.lineTo(sgn * hs * 0.27, hs * 1.24 - lift);
+        ctx.lineTo(sgn * hs * 0.13, hs * 1.24 - lift);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Boot with gold trim.
+        ctx.fillStyle = robeFar;
+        ctx.beginPath();
+        ctx.moveTo(sgn * hs * 0.11, hs * 1.2 - lift);
+        ctx.lineTo(sgn * hs * 0.29, hs * 1.2 - lift);
+        ctx.lineTo(sgn * hs * 0.34, hs * 1.4 - lift);
+        ctx.quadraticCurveTo(sgn * hs * 0.2, hs * 1.46 - lift, sgn * hs * 0.09, hs * 1.42 - lift);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = PAL.gold; ctx.lineWidth = Math.max(1.6, hs * 0.028);
+        ctx.beginPath();
+        ctx.moveTo(sgn * hs * 0.12, hs * 1.28 - lift);
+        ctx.lineTo(sgn * hs * 0.3, hs * 1.28 - lift);
+        ctx.stroke();
+      }
+
+      // Robe skirt: layered panels over the legs, hem waving.
+      ctx.fillStyle = robe; ctx.strokeStyle = outline; ctx.lineWidth = Math.max(2, hs * 0.034);
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.3, -hs * 0.02);
+      ctx.quadraticCurveTo(-hs * 0.52, hs * 0.42, -hs * (0.58 + 0.04 * robeSway), hs * 0.84);
+      for (let k = 0; k <= 4; k++) {
+        const fx = -0.58 + k * 0.29;
+        const fy = 0.84 + Math.sin(t * 2.6 + k * 1.4) * 0.045;
+        ctx.quadraticCurveTo(hs * (fx + 0.145), hs * (fy + 0.09), hs * (fx + 0.29), hs * fy);
+      }
+      ctx.quadraticCurveTo(hs * 0.52, hs * 0.42, hs * 0.3, -hs * 0.02);
+      ctx.quadraticCurveTo(0, hs * 0.1, -hs * 0.3, -hs * 0.02);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Inner frost panel + gold hem trim.
+      ctx.fillStyle = hurtFlash ? '#ffffff' : 'rgba(242,245,248,0.88)';
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.16, hs * 0.08);
+      ctx.lineTo(hs * 0.16, hs * 0.08);
+      ctx.lineTo(hs * (0.3 + 0.03 * robeSway), hs * 0.8);
+      ctx.quadraticCurveTo(0, hs * 0.9, -hs * (0.3 - 0.03 * robeSway), hs * 0.8);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = PAL.gold; ctx.lineWidth = Math.max(1.8, hs * 0.032);
+      ctx.beginPath();
+      ctx.moveTo(-hs * (0.56 + 0.04 * robeSway), hs * 0.8);
+      ctx.quadraticCurveTo(0, hs * 0.96, hs * (0.56 - 0.04 * robeSway), hs * 0.8);
+      ctx.stroke();
+      // Skirt fold lines.
+      ctx.strokeStyle = 'rgba(160,130,220,0.35)'; ctx.lineWidth = Math.max(1.4, hs * 0.024);
+      for (const fx of [-0.38, -0.2, 0.2, 0.38]) {
+        ctx.beginPath();
+        ctx.moveTo(hs * fx * 0.7, hs * 0.12);
+        ctx.quadraticCurveTo(hs * fx, hs * 0.48, hs * (fx + 0.03 * robeSway), hs * 0.78);
+        ctx.stroke();
+      }
+
+      // Robe trunk: broad shoulders, tucked waist, breathing chest.
+      ctx.fillStyle = robe; ctx.strokeStyle = outline; ctx.lineWidth = Math.max(2.2, hs * 0.036);
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.46, -hs * 0.56);
+      ctx.quadraticCurveTo(-hs * 0.2, -hs * 0.74, 0, -hs * 0.72);
+      ctx.quadraticCurveTo(hs * 0.2, -hs * 0.74, hs * 0.46, -hs * 0.56);
+      ctx.quadraticCurveTo(hs * 0.4, -hs * 0.2, hs * 0.31, hs * 0.04);
+      ctx.quadraticCurveTo(0, hs * 0.14, -hs * 0.31, hs * 0.04);
+      ctx.quadraticCurveTo(-hs * 0.4, -hs * 0.2, -hs * 0.46, -hs * 0.56);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Chest sheen (same -y light as the wolf rig).
+      ctx.fillStyle = 'rgba(246,232,177,0.14)';
+      ctx.beginPath(); ctx.ellipse(-hs * 0.14, -hs * 0.42, hs * 0.26, hs * 0.2, -0.4, 0, Math.PI * 2); ctx.fill();
+      // Crossed collar: frost inner V + gold trim.
+      ctx.fillStyle = hurtFlash ? '#ffffff' : PAL.frost;
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.17, -hs * 0.7); ctx.lineTo(hs * 0.17, -hs * 0.7);
+      ctx.lineTo(0, -hs * 0.3); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = PAL.gold; ctx.lineWidth = Math.max(2.2, hs * 0.042);
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.2, -hs * 0.71); ctx.lineTo(hs * 0.1, -hs * 0.22);
+      ctx.moveTo(hs * 0.2, -hs * 0.71); ctx.lineTo(-hs * 0.1, -hs * 0.22);
+      ctx.stroke();
+      // Sash belt: blood band, gold knot, 王印 diamond.
+      ctx.fillStyle = hurtFlash ? '#ffffff' : PAL.blood;
+      ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1.6, hs * 0.026);
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.32, -hs * 0.04); ctx.lineTo(hs * 0.32, -hs * 0.04);
+      ctx.lineTo(hs * 0.31, hs * 0.1); ctx.lineTo(-hs * 0.31, hs * 0.1);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = PAL.moon;
+      ctx.beginPath();
+      ctx.moveTo(0, -hs * 0.06); ctx.lineTo(hs * 0.09, hs * 0.03);
+      ctx.lineTo(0, hs * 0.12); ctx.lineTo(-hs * 0.09, hs * 0.03);
+      ctx.closePath(); ctx.fill();
+      // Chest moon mark （月變 retained through every form).
+      ctx.fillStyle = PAL.moon;
+      ctx.beginPath();
+      ctx.arc(0, -hs * 0.34, hs * 0.11, 0, Math.PI * 2);
+      ctx.arc(hs * 0.05, -hs * 0.38, hs * 0.09, 0, Math.PI * 2);
+      ctx.fill('evenodd');
+      ctx.globalAlpha = A(0.35);
+      ctx.beginPath(); ctx.arc(0, -hs * 0.34, hs * 0.17, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = A(1);
+
+      drawArm(1, robeLight, robeSway);
+
+      // Neck + wolf ears (bases tucked under the hair) + face.
+      ctx.fillStyle = skin; ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1.6, hs * 0.026);
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.09, -hs * 0.78); ctx.lineTo(hs * 0.09, -hs * 0.78);
+      ctx.lineTo(hs * 0.11, -hs * 0.62); ctx.lineTo(-hs * 0.11, -hs * 0.62);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      for (const sgn of [-1, 1]) {
+        const tw = sgn < 0 ? earTwitch : 0;
+        ctx.fillStyle = hair; ctx.strokeStyle = outline; ctx.lineWidth = Math.max(2, hs * 0.032);
+        ctx.beginPath();
+        ctx.moveTo(sgn * hs * 0.08, -hs * 1.24);
+        ctx.quadraticCurveTo(sgn * hs * (0.2 + tw), -hs * 1.52, sgn * hs * (0.3 + tw), -hs * 1.6);
+        ctx.quadraticCurveTo(sgn * hs * 0.38, -hs * 1.34, sgn * hs * 0.34, -hs * 1.14);
+        ctx.quadraticCurveTo(sgn * hs * 0.2, -hs * 1.2, sgn * hs * 0.08, -hs * 1.24);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(123,63,228,0.55)';
+        ctx.beginPath();
+        ctx.moveTo(sgn * hs * 0.16, -hs * 1.24);
+        ctx.lineTo(sgn * hs * (0.28 + tw), -hs * 1.5);
+        ctx.lineTo(sgn * hs * 0.31, -hs * 1.2);
+        ctx.closePath(); ctx.fill();
+      }
+      // Face: oval with pointed chin, cheek shade.
+      ctx.fillStyle = skin; ctx.strokeStyle = outline; ctx.lineWidth = Math.max(2, hs * 0.032);
+      ctx.beginPath();
+      ctx.moveTo(0, -hs * 0.72);
+      ctx.quadraticCurveTo(-hs * 0.22, -hs * 0.8, -hs * 0.23, -hs * 1.05);
+      ctx.quadraticCurveTo(-hs * 0.22, -hs * 1.3, 0, -hs * 1.34);
+      ctx.quadraticCurveTo(hs * 0.22, -hs * 1.3, hs * 0.23, -hs * 1.05);
+      ctx.quadraticCurveTo(hs * 0.22, -hs * 0.8, 0, -hs * 0.72);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(200,120,90,0.18)';
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath(); ctx.ellipse(sgn * hs * 0.14, -hs * 0.92, hs * 0.07, hs * 0.045, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Brows, demon-glow eyes (blood iris, gold rim, flat glow),
+      // nose line, mouth, forehead moon diamond.
+      for (const sgn of [-1, 1]) {
+        ctx.strokeStyle = 'rgba(11,12,16,0.85)'; ctx.lineWidth = Math.max(2, hs * 0.04);
+        ctx.beginPath();
+        ctx.moveTo(sgn * hs * 0.04, -hs * 1.13);
+        ctx.quadraticCurveTo(sgn * hs * 0.12, -hs * 1.17, sgn * hs * 0.19, -hs * 1.12);
+        ctx.stroke();
+        const ex = sgn * hs * 0.11, ey = -hs * 1.04;
+        ctx.fillStyle = 'rgba(200,25,25,0.3)';
+        ctx.beginPath(); ctx.arc(ex, ey, hs * 0.075, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = hurtFlash ? PAL.blood : PAL.blood;
+        ctx.beginPath(); ctx.ellipse(ex, ey, hs * 0.045, hs * 0.055 * blink, 0, 0, Math.PI * 2); ctx.fill();
+        if (blink > 0.5) {
+          ctx.fillStyle = PAL.ink;
+          ctx.beginPath(); ctx.ellipse(ex, ey, hs * 0.018, hs * 0.034, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.95)';
+          ctx.beginPath(); ctx.arc(ex + hs * 0.016, ey - hs * 0.02, hs * 0.013, 0, Math.PI * 2); ctx.fill();
+        }
+        // Eye glow trail upward （瞳變 retained).
+        ctx.strokeStyle = 'rgba(200,25,25,0.5)'; ctx.lineWidth = Math.max(1.6, hs * 0.03);
+        ctx.beginPath();
+        ctx.moveTo(ex + sgn * hs * 0.04, ey);
+        ctx.lineTo(ex + sgn * hs * 0.13, ey - hs * 0.05);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(11,12,16,0.55)'; ctx.lineWidth = Math.max(1.4, hs * 0.024);
+      ctx.beginPath(); ctx.moveTo(0, -hs * 1.0); ctx.lineTo(-hs * 0.02, -hs * 0.9); ctx.stroke();
+      ctx.strokeStyle = 'rgba(140,40,50,0.85)'; ctx.lineWidth = Math.max(1.8, hs * 0.032);
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.055, -hs * 0.83);
+      ctx.quadraticCurveTo(0, -hs * 0.805, hs * 0.055, -hs * 0.83);
+      ctx.stroke();
+      // Front hair: fringe strands + side locks over the shoulders,
+      // tips swaying with phase lag (never a static wig).
+      ctx.fillStyle = hair; ctx.strokeStyle = outline; ctx.lineWidth = Math.max(1.8, hs * 0.028);
+      ctx.beginPath();
+      ctx.moveTo(-hs * 0.26, -hs * 1.08);
+      ctx.quadraticCurveTo(-hs * 0.28, -hs * 1.38, 0, -hs * 1.42);
+      ctx.quadraticCurveTo(hs * 0.28, -hs * 1.38, hs * 0.26, -hs * 1.08);
+      for (let k = 4; k >= 0; k--) {
+        const fx = -0.26 + k * 0.13;
+        const tip = -1.08 - (k % 2 === 0 ? 0.1 : 0.02) + Math.sin(t * 2 + k * 1.3) * 0.015;
+        ctx.lineTo(hs * (fx + 0.065), hs * tip);
+        ctx.lineTo(hs * (fx + 0.13), -hs * 1.08);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      for (const sgn of [-1, 1]) {
+        const sway = Math.sin(t * 1.7 - 0.6 + (sgn > 0 ? 0.5 : 0)) * hs * 0.045;
+        ctx.fillStyle = hair; ctx.strokeStyle = outline;
+        ctx.beginPath();
+        ctx.moveTo(sgn * hs * 0.2, -hs * 1.3);
+        ctx.quadraticCurveTo(sgn * hs * 0.4, -hs * 0.8, sgn * hs * 0.36 + sway, -hs * 0.18);
+        ctx.quadraticCurveTo(sgn * hs * 0.28 + sway * 1.4, hs * 0.08, sgn * hs * 0.24 + sway, -hs * 0.3);
+        ctx.quadraticCurveTo(sgn * hs * 0.18, -hs * 0.8, sgn * hs * 0.13, -hs * 1.22);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(120,140,158,0.65)'; ctx.lineWidth = Math.max(1.3, hs * 0.022);
+        ctx.beginPath();
+        ctx.moveTo(sgn * hs * 0.24, -hs * 1.15);
+        ctx.quadraticCurveTo(sgn * hs * 0.32, -hs * 0.6, sgn * hs * 0.29 + sway, -hs * 0.12);
+        ctx.stroke();
+      }
+      // Forehead moon diamond over the fringe （月變/王印 retained).
+      ctx.fillStyle = PAL.moon; ctx.strokeStyle = outline;
+      ctx.lineWidth = Math.max(1.2, hs * 0.02);
+      ctx.beginPath();
+      ctx.moveTo(0, -hs * 1.3); ctx.lineTo(hs * 0.055, -hs * 1.21);
+      ctx.lineTo(0, -hs * 1.12); ctx.lineTo(-hs * 0.055, -hs * 1.21);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore(); // figure frame
+
+      for (const so of souls) if (so.front) drawSoul(so);
+      ctx.restore();
+      return { breath: +breath.toFixed(3), hairSway: +hairSway.toFixed(3),
+        robeSway: +robeSway.toFixed(3), souls: 3, blink };
+    }
+
     _drawHumanSilhouette(ctx, cx, cy, s, alpha) {
-      // Minimal 化形為人演出: glowing standing figure, no detailed art.
+      // 化形為人演出: moonlight glow backdrop + the same animated
+      // human-form object rig as the in-world Lv10 form.
       ctx.save();
       ctx.globalAlpha = alpha;
-      const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, s * 1.5);
-      glow.addColorStop(0, 'rgba(255,240,200,0.85)');
-      glow.addColorStop(0.45, 'rgba(245,208,97,0.35)');
+      const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, s * 1.6);
+      glow.addColorStop(0, 'rgba(255,240,200,0.8)');
+      glow.addColorStop(0.45, 'rgba(245,208,97,0.32)');
       glow.addColorStop(1, 'rgba(245,208,97,0)');
       ctx.fillStyle = glow;
-      ctx.beginPath(); ctx.arc(cx, cy, s * 1.5, 0, Math.PI * 2); ctx.fill();
-      // 天輪 gold rings + three wolf souls (人變/魂變/王變, victory only).
-      ctx.strokeStyle = '#C6922B'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(cx, cy - s * 0.1, s * 1.28, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = alpha * 0.5; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.arc(cx, cy - s * 0.1, s * 1.12, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = alpha;
-      for (let k = 0; k < 3; k++) {
-        const a = performance.now() / 700 + k * (Math.PI * 2 / 3);
-        const sx = cx + Math.cos(a) * s * 1.05, sy = cy - s * 0.1 + Math.sin(a) * s * 1.05;
-        ctx.fillStyle = '#1FA374'; ctx.shadowColor = '#1FA374'; ctx.shadowBlur = 14;
-        ctx.beginPath(); ctx.ellipse(sx, sy, s * 0.2, s * 0.11, a + Math.PI / 2, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(sx + Math.cos(a + Math.PI / 2) * s * 0.2, sy + Math.sin(a + Math.PI / 2) * s * 0.2, s * 0.09, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.shadowBlur = 0;
-      // White hair + wolf ears.
-      ctx.fillStyle = '#F2F5F8';
-      for (const sgn of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(cx + sgn * s * 0.05, cy - s * 0.92);
-        ctx.lineTo(cx + sgn * s * 0.24, cy - s * 1.22);
-        ctx.lineTo(cx + sgn * s * 0.3, cy - s * 0.82);
-        ctx.closePath(); ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(cx + sgn * s * 0.2, cy - s * 0.9);
-        ctx.quadraticCurveTo(cx + sgn * s * 0.5, cy - s * 0.2, cx + sgn * s * 0.4, cy + s * 0.45);
-        ctx.quadraticCurveTo(cx + sgn * s * 0.14, cy - s * 0.1, cx + sgn * s * 0.12, cy - s * 0.6);
-        ctx.closePath(); ctx.fill();
-      }
-      ctx.fillStyle = '#fff8e6';
-      ctx.shadowColor = '#f5d061'; ctx.shadowBlur = 26;
-      ctx.beginPath(); ctx.arc(cx, cy - s * 0.78, s * 0.17, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(cx - s * 0.16, cy - s * 0.56);
-      ctx.lineTo(cx + s * 0.16, cy - s * 0.56);
-      ctx.lineTo(cx + s * 0.34, cy + s * 0.82);
-      ctx.lineTo(cx - s * 0.34, cy + s * 0.82);
-      ctx.closePath(); ctx.fill();
-      ctx.save();
-      ctx.translate(cx, cy - s * 0.05); ctx.rotate(Math.PI / 2);
-      ctx.fillStyle = '#F6E8B1'; ctx.shadowColor = '#F6E8B1'; ctx.shadowBlur = 16;
-      ctx.beginPath();
-      ctx.arc(0, 0, s * 0.16, 0, Math.PI * 2);
-      ctx.arc(s * 0.08, -s * 0.05, s * 0.14, 0, Math.PI * 2);
-      ctx.fill('evenodd');
-      ctx.restore();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = '#fff8e6'; ctx.lineWidth = s * 0.11;
-      ctx.beginPath();
-      ctx.moveTo(cx - s * 0.14, cy - s * 0.42); ctx.lineTo(cx - s * 0.52, cy + s * 0.08);
-      ctx.moveTo(cx + s * 0.14, cy - s * 0.42); ctx.lineTo(cx + s * 0.52, cy + s * 0.08);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, s * 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(cx, cy);
+      this._drawHumanForm(ctx, s * 0.82, performance.now() / 1000, false, 0, 0);
       ctx.restore();
     }
 
