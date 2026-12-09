@@ -33,3 +33,10 @@ GitHub push 工具只支援 UTF-8 文字檔，binary 原檔／透明 PNG 未能�
 ## 奔跑幀重做 v2（2026-12-09，對角小跑）
 
 用戶指出奔跑步態怪，只重做 run 8 幀：對角小跑逐幀腿位寫明（對角支撐→收回中立→另一對角→收回，兩輪循環），起伏收細唔騰空。`assets/lv8-sprite/run_01.png`–`run_08.png` 已更新（1024×1024 真透明、四角 alpha=0），Sprite Sheet 已重建；遊戲內奔跑 WebP 210,744 bytes，幀率 8–10fps。原 sheet 本地 `workspace/jiu-bian-lv8-runfix/`。
+
+## Lv6–Lv7 雙首妖狼逐幀（2026-12-09）
+
+- 唯一基準：Nano Banana 3 雙首圖（本地 `lv6-two-head-nano-original.jpg`，白底 JPEG 無 alpha）；九宮格做形態設計基準。
+- 待機／奔跑直接切用戶 sheet（`lv6-idle6-sheet-original.jpg`、`lv6-run8-sheet-original.jpg`）；攻擊以同一基準生成。
+- 獨立 PNG 22 張（1024×1024 真透明）+ `lv6-sprite-sheet.png` 本地保留 `assets/lv6-sprite/`，binary 未能經 push 工具入 repo，要入 repo 經 GitHub 網頁上載。
+- 自家生成雙首圖基準嘅舊逐幀已棄用，檔案保留喺本地 old-ref-abandoned，唔刪。
