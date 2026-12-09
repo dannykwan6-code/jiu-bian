@@ -172,6 +172,11 @@
     SPEED_BONUS_CAP: 0.60,
     MAX_ENEMIES: 60,
     MAX_PARTICLES: 600,
+    // P3 devour FX (visual only): hard cap on devour particles spawned
+    // per rendered frame, shared across substeps, so F1-F4 test speed
+    // can never multiply devour particle generation.
+    DEVOUR_FX_FRAME_CAP: 90,
+    DEVOUR_FX_TIER_PARTICLES: { normal: 12, combo: 22, boil: 30, elite: 38 },
     MAX_CORPSES: 80,
     LEVELUP_HEAL_PCT: 0.25,
     EARLY_DMG_HALVE_TIME: 20,
@@ -610,10 +615,19 @@
       this._tone(240 * jitter, 0.09, 'sawtooth', 0.16, t, this.sfxGain, 70, 1200);
     }
 
-    playDevour(combo) {
+    playDevour(combo, tier) {
       if (!this.ctx || this.muted) return;
       const t = this.ctx.currentTime;
       const pitchBoost = Math.min(1.85, 1 + Math.min(combo || 0, 20) * 0.04);
+      if (tier === 'elite') {
+        // Elite swallow: deeper gulp under the normal chew + a short
+        // trait sparkle, synced with the finish burst (no long flash).
+        this._tone(96, 0.22, 'sine', 0.24, t, this.sfxGain, 48);
+        this._tone(880, 0.16, 'triangle', 0.10, t + 0.05, this.sfxGain, 1320);
+        this._tone(1174, 0.14, 'sine', 0.07, t + 0.11, this.sfxGain, 1568);
+      } else if (tier === 'boil') {
+        this._tone(130 * pitchBoost, 0.16, 'sine', 0.18, t, this.sfxGain, 62);
+      }
       // Gulp: pitch falls then a short chew crunch (filtered noise).
       this._tone(320 * pitchBoost, 0.13, 'triangle', 0.20, t, this.sfxGain, 120 * pitchBoost);
       this._tone(150 * pitchBoost, 0.09, 'sine', 0.16, t + 0.04, this.sfxGain, 70);
@@ -763,12 +777,16 @@
       this._drawTelegraphs(ctx, engine);
       this._drawEnemies(ctx, engine);
       this._drawPlayer(ctx, engine);
-      this._drawCorpses(ctx, engine); // crystals above enemies AND player: never occluded
+      // P3: ambient mist is background — it must never wash over a
+      // crystal. Crystals are the topmost world layer (above player,
+      // enemies, mist, projectiles, rings and particles); only the
+      // floating texts draw after them.
+      this._drawAmbientMist(ctx, camX, camY, engine.time);
       this._drawProjectiles(ctx, engine);
       this._drawSlashesAndRings(ctx, engine);
       this._drawParticles(ctx, engine);
+      this._drawCorpses(ctx, engine); // crystals above everything: never occluded
       this._drawFloatingTexts(ctx, engine);
-      this._drawAmbientMist(ctx, camX, camY, engine.time);
 
       ctx.restore();
 
@@ -1159,6 +1177,71 @@
         const fade = (!c.flying && c.life < JB.CONFIG.CORPSE_BLINK_TIME)
           ? 0.35 + 0.65 * (c.life / JB.CONFIG.CORPSE_BLINK_TIME) : 1;
         ctx.globalAlpha = fade;
+        const traitDef0 = c.trait ? JB.TRAITS[c.trait] : null;
+
+        // P3 stage 2: clear suction arc — faint remaining bezier path
+        // plus a tapering ribbon of sampled trail points, so the flight
+        // line reads at a glance. Elite arcs are thicker, trait-coloured.
+        if (c.flying && c.trail && c.trail.length > 1) {
+          ctx.save();
+          ctx.translate(-c.x, -c.y);
+          const arcCol = traitDef0 ? traitDef0.color : '#ff5a4d';
+          const p = engine.player;
+          const mouthX = p.x + Math.cos(p.angle) * 16 * p.scale;
+          const mouthY = p.y + Math.sin(p.angle) * 16 * p.scale;
+          ctx.strokeStyle = arcCol;
+          ctx.globalAlpha = fade * 0.28;
+          ctx.lineWidth = traitDef0 ? 2.4 : 1.6;
+          ctx.setLineDash([5, 7]);
+          ctx.beginPath();
+          ctx.moveTo(c.x, c.y);
+          ctx.quadraticCurveTo(c.ctrlX, c.ctrlY, mouthX, mouthY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineCap = 'round';
+          for (let i = 1; i < c.trail.length; i++) {
+            const k = i / c.trail.length;
+            ctx.globalAlpha = fade * 0.55 * k;
+            ctx.lineWidth = (traitDef0 ? 5 : 3.6) * k + 0.6;
+            ctx.beginPath();
+            ctx.moveTo(c.trail[i - 1].x, c.trail[i - 1].y);
+            ctx.lineTo(c.trail[i].x, c.trail[i].y);
+            ctx.stroke();
+          }
+          ctx.restore();
+          ctx.globalAlpha = fade;
+        }
+
+        // P3 stage 1: spawn highlight — short light pillar + expanding
+        // ground ring while the crystal sits before suction (0.35s sit
+        // unchanged). Elite pillars are taller/brighter, trait-coloured.
+        // No long white flash: pillar fades within 0.4s.
+        if (!c.flying && c.age < 0.4) {
+          const k = c.age / 0.4;
+          const pillarH = c.radius * (traitDef0 ? 5.2 : 3.6) * (1 - k * 0.35);
+          const pillarW = c.radius * (traitDef0 ? 1.0 : 0.75);
+          const pg = ctx.createLinearGradient(0, 6, 0, -pillarH);
+          const pc = traitDef0 ? traitDef0.color : '#ff6a55';
+          pg.addColorStop(0, pc);
+          pg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.save();
+          ctx.globalAlpha = fade * 0.68 * (1 - k);
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.moveTo(-pillarW, 6);
+          ctx.lineTo(-pillarW * 0.25, -pillarH);
+          ctx.lineTo(pillarW * 0.25, -pillarH);
+          ctx.lineTo(pillarW, 6);
+          ctx.closePath(); ctx.fill();
+          ctx.globalAlpha = fade * 0.65 * (1 - k);
+          ctx.strokeStyle = pc;
+          ctx.lineWidth = traitDef0 ? 3 : 2.2;
+          ctx.beginPath();
+          ctx.ellipse(0, 6, c.radius * (0.7 + k * 1.9), c.radius * (0.34 + k * 0.9), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+          ctx.globalAlpha = fade;
+        }
 
         // Blood pool where the enemy fell (stays put while crystal waits).
         ctx.fillStyle = 'rgba(90, 12, 18, 0.55)';
@@ -1166,7 +1249,10 @@
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.beginPath(); ctx.ellipse(0, 5, c.radius * 0.8, c.radius * 0.38, 0, 0, Math.PI * 2); ctx.fill();
 
-        const pop = c.age < 0.25 ? 0.4 + (c.age / 0.25) * 0.6 : 1;
+        // Spawn pop with a brief overshoot so the crystal lands with
+        // weight, then settles (stage-1 emphasis, no pacing change).
+        const pop = c.age < 0.16 ? 0.4 + (c.age / 0.16) * 0.9
+          : (c.age < 0.3 ? 1.3 - ((c.age - 0.16) / 0.14) * 0.3 : 1);
         const pulse = 1 + Math.sin(engine.time * 6 + c.seed) * 0.14;
         let sx = pop * pulse, sy = pop * pulse;
         if (c.flying) {
@@ -3815,6 +3901,8 @@
       this.currentChoices = [];
       this.testSpeed = 1;
       this._trailParticlesThisFrame = true;
+      this._devourFxThisFrame = 0; // P3 per-rendered-frame particle budget
+      this.lastDevourTier = null; // normal | combo | boil | elite
       if (this.ui.onTestSpeedChange) this.ui.onTestSpeedChange(this.testSpeed);
       this.shadowWolves = []; // Lv9 群狼妖 shadow wolves, hard cap 6
       this.shadowSpawnTimer = 0; // seconds to next shadow wolf (sim time)
@@ -3938,6 +4026,7 @@
         // enemies cannot tunnel at 4x. Substeps stop as soon as the state
         // leaves 'playing' (level-up / defeat / victory). Rendering and
         // HUD still happen once per rAF; audio playback is not sped up.
+        this._devourFxThisFrame = 0;
         for (let step = 0; step < this.testSpeed; step++) {
           if (this.state !== 'playing') break;
           // Cosmetic trail particles spawn once per rendered frame, not
@@ -4551,7 +4640,7 @@
         trait: enemy.trait || null,
         flying: false, flyT: 0, flyDur: JB.CONFIG.DEVOUR_FLY_TIME,
         fromX: enemy.x, fromY: enemy.y, ctrlX: enemy.x, ctrlY: enemy.y,
-        flyAngle: 0,
+        flyAngle: 0, trail: [],
       });
     }
 
@@ -4573,10 +4662,13 @@
           c.x = u * u * c.fromX + 2 * u * e * c.ctrlX + e * e * mouthX;
           c.y = u * u * c.fromY + 2 * u * e * c.ctrlY + e * e * mouthY;
           c.flyAngle = Math.atan2(c.y - py, c.x - px);
-          // Trail particles along the flight path (once per frame,
-          // not per test-speed substep).
+          // Trail ribbon points + particles sampled once per rendered
+          // frame, not per test-speed substep, and charged to the capped
+          // devour FX budget: F4 cannot multiply them.
           if (this._trailParticlesThisFrame) {
-            this.spawnParticles(c.x, c.y, c.trait ? JB.TRAITS[c.trait].color : '#ff5a4d', 2, 26, 0.3);
+            c.trail.push({ x: c.x, y: c.y });
+            if (c.trail.length > 14) c.trail.shift();
+            this.spawnDevourParticles(c.x, c.y, c.trait ? JB.TRAITS[c.trait].color : '#ff5a4d', 2, 26, 0.3);
           }
           if (t >= 1) {
             this._finishDevour(c);
@@ -4591,6 +4683,7 @@
         if (c.age > 0.35 && dist <= devourR) {
           c.flying = true;
           c.flyT = 0;
+          c.trail = [{ x: c.x, y: c.y }];
           c.fromX = c.x; c.fromY = c.y;
           c.flyDur = Math.max(0.3, Math.min(0.52, JB.CONFIG.DEVOUR_FLY_TIME + dist / 900));
           // Arc control point: midpoint lifted sideways/up for a curved path.
@@ -4608,9 +4701,20 @@
       const p = this.player;
       p.growth += 1;
       p.devourCount += 1;
-      // Short pulse on every swallow (~4.3% peak, smooth fall).
-      p.pulseVel = Math.min(1.3, p.pulseVel + JB.CONFIG.DEVOUR_PULSE_IMPULSE);
-      p.devourFlashTimer = 0.14;
+      // P3 stage 3 tiers: elite trait swallow is the grandest, combo
+      // chains grow step by step, a plain swallow stays light and fast.
+      // Tier is presentation only — values below are unchanged.
+      const nextCombo = p.combo + 1;
+      const tier = c.trait ? 'elite'
+        : (nextCombo >= JB.CONFIG.BLOOD_BOIL_COMBO ? 'boil'
+          : (nextCombo >= JB.CONFIG.COMBO_THRESHOLD ? 'combo' : 'normal'));
+      this.lastDevourTier = tier;
+      this._devourFxEvent = 0;
+      // Short pulse on every swallow (~4.3% peak, smooth fall); higher
+      // tiers kick the same capped spring a little harder.
+      const pulseMult = tier === 'elite' ? 1.35 : (tier === 'boil' ? 1.25 : (tier === 'combo' ? 1.12 : 1));
+      p.pulseVel = Math.min(1.3, p.pulseVel + JB.CONFIG.DEVOUR_PULSE_IMPULSE * pulseMult);
+      p.devourFlashTimer = tier === 'elite' ? 0.18 : 0.14; // never a long flash
       // Wolf also grows a little with every devour, within a small cap so
       // the ~9% permanent jump on level-up stays clear.
       p.scale = Math.min(JB.CONFIG.MAX_PLAYER_SCALE,
@@ -4630,7 +4734,10 @@
         x: p.x + (Math.random() - 0.5) * 22,
         y: p.y - 34 * p.scale - (p.combo % 3) * 13,
         text: `+${c.xp % 1 === 0 ? c.xp : c.xp.toFixed(1)} 妖力`,
-        color: '#ff9a8a', size: 15, alpha: 0.9, xpText: true, life: 0.7, maxLife: 0.7,
+        color: tier === 'elite' ? '#f6e8b1' : '#ff9a8a',
+        size: tier === 'elite' ? 19 : (tier === 'normal' ? 15 : 16),
+        alpha: 0.9, xpText: true, life: tier === 'elite' ? 0.95 : 0.7,
+        maxLife: tier === 'elite' ? 0.95 : 0.7,
       });
       if (p.combo >= JB.CONFIG.COMBO_THRESHOLD) {
         p.bloodBoilTimer = JB.CONFIG.BLOOD_BOIL_DURATION;
@@ -4651,12 +4758,31 @@
       if (p.combo === JB.CONFIG.BLOOD_BOIL_COMBO) {
         p.bloodBoilGlowTimer = JB.CONFIG.BLOOD_BOIL_GLOW_DURATION;
         this.spawnRing(p.x, p.y, 110 * p.scale, '#ff2a2a', 0.55);
-        this.spawnParticles(p.x, p.y, '#ff3b30', 16, 170, 0.45);
+        this.spawnDevourParticles(p.x, p.y, '#ff3b30', 16, 170, 0.45,
+          JB.CONFIG.DEVOUR_FX_TIER_PARTICLES.boil);
       }
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * JB.CONFIG.DEVOUR_HEAL_PCT);
-      this.spawnParticles(p.x, p.y, '#c92a2a', 8, 120, 0.3);
-      this.spawnParticles(p.x, p.y, '#ffd9c9', 4, 70, 0.24);
-      this.audio.playDevour(p.combo);
+      // Tiered finish burst, all charged to the per-frame devour budget
+      // (DEVOUR_FX_FRAME_CAP): dense chains and F4 share one cap, so
+      // particle counts stay bounded and speed-invariant.
+      const tierCap = JB.CONFIG.DEVOUR_FX_TIER_PARTICLES[tier];
+      if (tier === 'elite') {
+        const td = JB.TRAITS[c.trait];
+        this.spawnRing(p.x, p.y, 84 * p.scale, td.color, 0.5);
+        this.spawnRing(p.x, p.y, 132 * p.scale, td.color, 0.7);
+        this.spawnDevourParticles(p.x, p.y, td.color, 14, 190, 0.5, tierCap);
+        this.spawnDevourParticles(p.x, p.y, '#fff1e8', 6, 110, 0.36, tierCap);
+      } else if (tier === 'boil' || tier === 'combo') {
+        const grow = Math.min(p.combo, 10);
+        this.spawnRing(p.x, p.y, (44 + grow * 5) * p.scale, tier === 'boil' ? '#ff2a2a' : '#ff6a55', 0.42);
+        this.spawnDevourParticles(p.x, p.y, '#c92a2a', 8 + grow, 120 + grow * 6, 0.32, tierCap);
+        this.spawnDevourParticles(p.x, p.y, '#ffd9c9', 4, 70, 0.24, tierCap);
+      } else {
+        this.spawnRing(p.x, p.y, 44 * p.scale, '#ff8a7a', 0.34);
+        this.spawnDevourParticles(p.x, p.y, '#c92a2a', 8, 120, 0.3, tierCap);
+        this.spawnDevourParticles(p.x, p.y, '#ffd9c9', 4, 70, 0.24, tierCap);
+      }
+      this.audio.playDevour(p.combo, tier);
       this._gainXp(c.xp);
       // Trait activates only after the crystal is fully swallowed.
       if (c.trait) this._gainTrait(c.trait);
@@ -4694,7 +4820,8 @@
         color: td.color, crit: true, size: 21, life: 1.3, maxLife: 1.3,
       });
       this.spawnRing(p.x, p.y, 120 * p.scale, td.color, 0.55);
-      this.spawnParticles(p.x, p.y, td.color, 24, 210, 0.55);
+      this.spawnDevourParticles(p.x, p.y, td.color, 18, 210, 0.55,
+        JB.CONFIG.DEVOUR_FX_TIER_PARTICLES.elite);
       p.pulseVel = Math.min(1.3, p.pulseVel + JB.CONFIG.DEVOUR_PULSE_IMPULSE);
       this.audio.playLevelUpConfirm();
     }
@@ -4708,6 +4835,7 @@
       this.pendingTrait = null;
       this.state = 'playing';
       this._lastTs = performance.now();
+      this._devourFxEvent = 0;
       this._announceTrait(td, '替換為「' + td.name + '」');
       if (this.ui.onStateChange) this.ui.onStateChange(this.state);
     }
@@ -4960,6 +5088,22 @@
       this.rings.push({ x, y, radius, color, life: dur, maxLife: dur });
     }
 
+    // Devour FX particles: charged to a per-rendered-frame budget shared
+    // across test-speed substeps (reset in _loop), plus an optional
+    // per-event tier cap. Returns how many actually spawned.
+    spawnDevourParticles(x, y, color, count, speed, life, eventCap) {
+      let n = count;
+      if (eventCap != null) n = Math.min(n, Math.max(0, eventCap - (this._devourFxEvent || 0)));
+      n = Math.min(n, Math.max(0, JB.CONFIG.DEVOUR_FX_FRAME_CAP - this._devourFxThisFrame));
+      if (n <= 0) return 0;
+      const before = this.particles.length;
+      this.spawnParticles(x, y, color, n, speed, life);
+      const spawned = this.particles.length - before;
+      this._devourFxThisFrame += spawned;
+      this._devourFxEvent = (this._devourFxEvent || 0) + spawned;
+      return spawned;
+    }
+
     spawnParticles(x, y, color, count, speed, life) {
       const budget = JB.CONFIG.MAX_PARTICLES - this.particles.length;
       const n = Math.min(count, Math.max(0, budget));
@@ -4986,6 +5130,8 @@
         level: p.level, form: this.charDef.forms[p.formIndex],
         hp: Math.ceil(p.hp), maxHp: p.maxHp,
         devourCount: p.devourCount, combo: p.combo, maxCombo: p.maxCombo,
+        lastDevourTier: this.lastDevourTier, particles: this.particles.length,
+        devourFxThisFrame: this._devourFxThisFrame,
         enemies: this.enemies.length, corpses: this.corpses.length,
         projectiles: JB.LEVELS[p.level - 1].projectiles,
         scale: Math.round(p.scale * 100) / 100,
