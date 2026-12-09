@@ -17793,11 +17793,33 @@
             if (attackAge < 0.56) {
               anim.mode = 'attack';
               anim.idx = Math.min(7, Math.floor(attackAge / 0.56 * 8));
-            } else if (m > 0.18) {
+            } else if (m > 0.18 || (anim.runSpeed || 0) > 0.25) {
+              // Natural trot rhythm, fixed per-frame durations (ms):
+              // contact frames (0,4) hold longest under load,
+              // passing frames (2,6) shortest; weight transfer
+              // reads instead of a metronome. Cycle = 760ms at
+              // full move speed; slower movement stretches the
+              // whole table proportionally, ratios never change.
+              const runFrameDuration = anim.runFrameDuration
+                || (anim.runFrameDuration = [140, 80, 70, 90, 140, 80, 70, 90]);
+              const target = m > 0.18 ? 0.8 + 0.2 * m : 0;
+              anim.runSpeed = (anim.runSpeed || 0)
+                + (target - (anim.runSpeed || 0))
+                  * Math.min(1, dtReal * (target > (anim.runSpeed || 0) ? 7 : 5));
               anim.mode = 'run';
-              anim.runPhase += dtReal * (8 + 2 * m); // 8-10 fps (trot, capped)
-              anim.idx = Math.floor(anim.runPhase) % 8;
+              anim.runPhase = ((anim.runPhase || 0)
+                + dtReal * 1000 * anim.runSpeed) % 760;
+              let ph = anim.runPhase, idx = 0;
+              while (ph >= runFrameDuration[idx]) {
+                ph -= runFrameDuration[idx]; idx = (idx + 1) % 8;
+              }
+              anim.idx = idx;
+              // Sink on contact, lift through passing; pitch lags
+              // half a beat behind the body (tail/head inertia).
+              const cyc = (anim.runPhase % 380) / 380;
+              anim.runBobK = Math.sin(cyc * Math.PI * 2 - 0.6);
             } else {
+              anim.runSpeed = 0; anim.runBobK = 0;
               anim.mode = 'idle';
               const seq = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1]; // breathing ping-pong
               anim.idx = seq[Math.floor(realT * 6) % seq.length];
@@ -17807,7 +17829,8 @@
           }
           if (frameImg || (A.state === 'ready' && A.img)) {
             const sprite = frameImg || A.img;
-            const bob = frameImg ? 0
+            const bob = frameImg
+              ? (F.anim.mode === 'run' ? (F.anim.runBobK || 0) * r * 0.022 : 0)
               : Math.sin(t * (2.6 + 5.2 * m)) * r * (0.012 + 0.05 * m);
             const breathe = frameImg ? 1
               : 1 + (1 - m) * 0.018 * breatheK;
@@ -17819,6 +17842,13 @@
             // on the ground-shadow line, centre on the player.
             ctx.rotate(-p.angle);
             ctx.translate(lunge * r * 0.16 * Math.cos(p.angle), bob);
+            if (frameImg && F.anim.mode === 'run') {
+              // Pitch about the feet line, not the centre.
+              ctx.translate(0, r * 0.92);
+              ctx.rotate((F.anim.runBobK || 0) * 0.018
+                * (Math.cos(p.angle) < 0 ? -1 : 1));
+              ctx.translate(0, -r * 0.92);
+            }
             ctx.scale((Math.cos(p.angle) < 0 ? -1 : 1) * (1 + lunge * 0.05), breathe);
             if (hurtFlash) {
               let tint = frameImg
@@ -17968,6 +17998,7 @@
         rig.parts = ['shadow', 'tail', 'farLegs', 'trunk', 'spine', 'moonMark',
           'nearLegs', 'ruff', 'farEar', 'skull', 'muzzle', 'jaw', 'nearEar', 'eyes'];
         rig.objLevel = level; rig.objLen = O.len; rig.objWid = O.wid; rig.objR = r;
+        rig.assetMode = false; rig.frameMode = null; rig.frameIdx = null;
 
         ctx.save();
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
