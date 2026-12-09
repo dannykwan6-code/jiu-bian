@@ -251,6 +251,67 @@
     return hint ? anchorName + ' · ' + hint : anchorName;
   };
 
+  // Lv8 Nano Banana 3 asset A/B test. The supplied original is kept
+  // untouched in assets/; it arrived as a white-background JPEG with
+  // no alpha channel, so it must NOT be drawn in game (white box) and
+  // must not be cut out/repainted here. Procedural Lv8 stays the
+  // default and the instant fallback. Dropping a truly transparent
+  // PNG at assets/lv8-three-head-wolf.png and opening ?lv8asset=1
+  // enables the asset path; the loader verifies corner alpha before
+  // first use and falls back to procedural on any failure.
+  JB.LV8_ASSET = {
+    src: 'assets/lv8-three-head-wolf.png',
+    original: 'assets/lv8-three-head-wolf-original.jpg',
+    enabled: typeof location !== 'undefined'
+      && /[?&]lv8asset=1(?:&|$)/.test(location.search || ''),
+    state: 'idle', // idle | loading | ready | rejected | error
+    img: null, tint: null, reason: '',
+    // Flip to true in the same commit that adds the transparent PNG;
+    // until then no request is made (no console 404) and procedural
+    // Lv8 is used.
+    present: false,
+  };
+  JB.loadLv8Asset = function () {
+    const A = JB.LV8_ASSET;
+    if (!A.enabled || A.state !== 'idle' || typeof Image === 'undefined') return A;
+    if (!A.present) {
+      A.state = 'error';
+      A.reason = 'transparent PNG not present yet: ' + A.src;
+      return A;
+    }
+    return JB._loadLv8AssetImg();
+  };
+  JB._loadLv8AssetImg = function () {
+    const A = JB.LV8_ASSET;
+    if (A.state !== 'idle' && A.state !== 'loading') return A;
+    A.state = 'loading';
+    const img = new Image();
+    img.onload = function () {
+      try {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
+          [c.width - 3, c.height - 3], [c.width >> 1, 2]];
+        const alphas = pts.map(([x, y]) => g.getImageData(x, y, 1, 1).data[3]);
+        if (alphas.some(a => a > 8)) {
+          A.state = 'rejected';
+          A.reason = 'opaque background (corner alpha ' + alphas.join('/') + ')';
+          return;
+        }
+        A.img = img; A.state = 'ready';
+      } catch (e) {
+        A.state = 'error'; A.reason = String(e && e.message || e);
+      }
+    };
+    img.onerror = function () {
+      A.state = 'error'; A.reason = 'load failed: ' + A.src;
+    };
+    img.src = A.src;
+    return A;
+  };
+
   // Two base enemy types (villager / hound) plus three behaviour types
   // (P1): ranged keeps distance, fast dashes with a wind-up, heavy
   // slams with a telegraph. Behaviour types have alive caps so the
@@ -1997,6 +2058,47 @@
         const earTwitch = Math.max(0, Math.sin(t * 1.7)) > 0.985
           ? Math.sin(t * 46) * 0.16 : 0;
         const detailA = hurtFlash ? 0.12 : 1;
+        // Lv8 asset A/B: only when explicitly enabled AND the loader
+        // verified a transparent PNG. Otherwise fall through to the
+        // procedural rig below (default + instant fallback). Feet
+        // anchor on the existing ground-shadow line, centre on the
+        // player position; collision/values untouched. Gentle
+        // breathing/bob/lunge only — single idle image, no invented
+        // second wolf. Crystals/projectiles/HUD draw above as usual.
+        if (level === 8 && JB.LV8_ASSET.enabled) {
+          JB.loadLv8Asset();
+          const A = JB.LV8_ASSET;
+          if (A.state === 'ready' && A.img) {
+            const bob = Math.sin(t * (2.6 + 5.2 * m)) * r * (0.012 + 0.05 * m);
+            const breathe = 1 + (1 - m) * 0.018 * breatheK;
+            const w = r * 4.9, h = w * (A.img.naturalHeight / A.img.naturalWidth);
+            ctx.save();
+            ctx.translate(lunge * r * 0.16, bob);
+            ctx.scale(1 + lunge * 0.05, breathe);
+            if (hurtFlash) {
+              if (!A.tint) {
+                const c = document.createElement('canvas');
+                c.width = A.img.naturalWidth; c.height = A.img.naturalHeight;
+                const g = c.getContext('2d');
+                g.drawImage(A.img, 0, 0);
+                g.globalCompositeOperation = 'source-in';
+                g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+                A.tint = c;
+              }
+              ctx.shadowColor = PAL.blood; ctx.shadowBlur = 16;
+              ctx.drawImage(A.tint, -w / 2, r * 0.88 - h, w, h);
+            } else {
+              ctx.drawImage(A.img, -w / 2, r * 0.88 - h, w, h);
+            }
+            ctx.restore();
+            const rigA = cs.rigLv1 || (cs.rigLv1 = {});
+            Object.assign(rigA, { objLevel: 8, objR: r, headCount: 3,
+              soulShadowHeads: 3, assetMode: true,
+              parts: ['shadow', 'assetSprite'] });
+            ctx.restore(); // player translate
+            return;
+          }
+        }
         // Per-level object params. Lv1 row reproduces the accepted
         // baseline exactly; later rows only grow/accumulate.
         const FROST = { furLight: '#f7fafc', furMid: '#d9e4ec', furDark: '#a9bcca',
