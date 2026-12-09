@@ -29,3 +29,7 @@ GitHub push 工具只支援 UTF-8 文字檔，binary 原檔／透明 PNG 未能�
 - Sprite Sheet：`assets/lv8-sprite/lv8-sprite-sheet.png`（4096×1536，8 列 x 3 行、每格 512px，行序 idle／run／attack）。
 - 對齊：各 sheet 中位 trim 闊度正規化至 820px（idle ×1.2833、run ×1.5074、attack ×1.4488；sheet 內單一縮放唔拉伸），中心 x 511–512、腳底基線 y=940 全幀一致，唔左右跳位、唔忽大忽小。
 - Binary PNG 未能經 GitHub push 工具入 repo（只支援 UTF-8），本地保留；遊戲內用 448×448 WebP 總 565,754 bytes base64 內嵌 index.html，逐幀失敗回退單張素材／程序版。
+
+## 奔跑幀重做 v2（2026-12-09，對角小跑）
+
+用戶指出奔跑步態怪，只重做 run 8 幀：對角小跑逐幀腿位寫明（對角支撐→收回中立→另一對角→收回，兩輪循環），起伏收細唔騰空。`assets/lv8-sprite/run_01.png`–`run_08.png` 已更新（1024×1024 真透明、四角 alpha=0），Sprite Sheet 已重建；遊戲內奔跑 WebP 210,744 bytes，幀率 8–10fps。原 sheet 本地 `workspace/jiu-bian-lv8-runfix/`。
