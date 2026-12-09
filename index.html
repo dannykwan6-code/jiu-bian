@@ -762,8 +762,8 @@
       this._drawShadowWolves(ctx, engine);
       this._drawTelegraphs(ctx, engine);
       this._drawEnemies(ctx, engine);
-      this._drawCorpses(ctx, engine); // crystals above enemies: always readable
       this._drawPlayer(ctx, engine);
+      this._drawCorpses(ctx, engine); // crystals above enemies AND player: never occluded
       this._drawProjectiles(ctx, engine);
       this._drawSlashesAndRings(ctx, engine);
       this._drawParticles(ctx, engine);
@@ -1429,10 +1429,11 @@
       ctx.translate(p.x, p.y);
       const pulse = 1 + Math.max(-0.012, Math.min(JB.CONFIG.DEVOUR_PULSE_MAX, p.pulseOffset || 0));
       const level = Math.max(1, Math.min(10, p.level));
-      // Art v2 phase 1: Lv1-5 drawn larger for hand-game read at normal
-      // camera (visual only; hitbox/devour/values untouched).
+      // Readability pass: Lv1-5 drawn ~1.65x larger than art-v2 main so
+      // head/body/limbs/tail read at normal 1280x1100 camera (visual
+      // only; hitbox/devour/values untouched). Lv6+ size unchanged.
       const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse
-        * (level <= 3 ? 1.3 : level <= 5 ? 1.2 : 1);
+        * (level <= 3 ? 2.15 : level <= 5 ? 1.95 : 1);
       const mod = JB.modulesForLevel(level);
       const gNode = JB.growthNode(level, p.xp);
       const t = engine.time;
@@ -1462,9 +1463,9 @@
       // elongated 1.35x leaning forward, multi-head wide shoulders.
       const cub = level <= 3;
       const shape = cub
-        ? { len: 0.8, wid: 0.68, headX: 0.52, headR: 0.54, muzzle: 1.14, ear: 0.8, tail: 0.62 }
+        ? { len: 1.02, wid: 0.54, headX: 0.78, headR: 0.46, muzzle: 1.42, ear: 1.0, tail: 0.95 }
         : level <= 5
-          ? { len: 1.14, wid: 0.52, headX: 0.8, headR: 0.44, muzzle: 1.64, ear: 0.98, tail: 1.05 }
+          ? { len: 1.22, wid: 0.5, headX: 0.92, headR: 0.42, muzzle: 1.78, ear: 1.05, tail: 1.1 }
           : { len: 1.02, wid: 0.72, headX: 0.72, headR: 0.46, muzzle: 1.56, ear: 0.95, tail: 1.0 };
       const speed = Math.hypot(p.vx, p.vy);
       const moving = Math.min(1, speed / 170);
@@ -1533,11 +1534,12 @@
       }
 
       // Soft aura halo (local, low alpha: never covers enemies/crystals).
-      const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.8);
-      halo.addColorStop(0, `rgba(${look.aura}, ${cub ? 0.16 : 0.28})`);
+      const haloR = r * (level <= 5 ? 1.45 : 1.8);
+      const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, haloR);
+      halo.addColorStop(0, `rgba(${look.aura}, ${level <= 5 ? (cub ? 0.12 : 0.2) : (cub ? 0.16 : 0.28)})`);
       halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo;
-      ctx.beginPath(); ctx.arc(0, 0, r * 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, haloR, 0, Math.PI * 2); ctx.fill();
 
       // Growth-node overlays (visual only, local radius cap ~2.1r).
       if (level <= 8 && gNode >= 1) {
@@ -1796,9 +1798,9 @@
       ctx.rotate(wag + (cub ? 0.5 : 0));
       ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(0, -r * 0.26);
+      ctx.moveTo(0, -r * (level <= 5 ? 0.34 : 0.26));
       ctx.quadraticCurveTo(-r * 0.8 * shape.tail, -r * (cub ? 0.62 : 0.46), -r * 1.18 * shape.tail, cub ? -r * 0.3 : 0);
-      ctx.quadraticCurveTo(-r * 0.8 * shape.tail, r * 0.46, 0, r * 0.26);
+      ctx.quadraticCurveTo(-r * 0.8 * shape.tail, r * 0.46, 0, r * (level <= 5 ? 0.34 : 0.26));
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = accentCol;
       ctx.beginPath();
@@ -1828,14 +1830,16 @@
 
       // Legs (cub short).
       ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 1.6;
-      const legSpread = cub ? 0.5 : 0.58;
+      const legSpread = level <= 5 ? (cub ? 0.66 : 0.68) : 0.58;
+      const legFx = level <= 5 ? 0.55 : 0.42, legBx = level <= 5 ? -0.58 : -0.5;
       const legs = [
-        [r * 0.42 * shape.len, -r * legSpread, trot], [r * 0.42 * shape.len, r * legSpread, -trot],
-        [-r * 0.5 * shape.len, -r * (legSpread - 0.03), -trot], [-r * 0.5 * shape.len, r * (legSpread - 0.03), trot],
+        [r * legFx * shape.len, -r * legSpread, trot], [r * legFx * shape.len, r * legSpread, -trot],
+        [r * legBx * shape.len, -r * (legSpread - 0.03), -trot], [r * legBx * shape.len, r * (legSpread - 0.03), trot],
       ];
       for (const leg of legs) {
         ctx.beginPath();
-        ctx.ellipse(leg[0] + leg[2] * r * 0.14, leg[1], r * (cub ? 0.24 : 0.3), r * 0.16, 0, 0, Math.PI * 2);
+        ctx.ellipse(leg[0] + leg[2] * r * 0.14, leg[1],
+          r * (level <= 5 ? 0.32 : (cub ? 0.24 : 0.3)), r * (level <= 5 ? 0.2 : 0.16), 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
       }
       if (level <= 5) {
@@ -1883,7 +1887,7 @@
 
       // Neck mane ruff (cub: soft round ruff, few spikes).
       const spikes = cub ? 7 : (level <= 5 ? 11 : 12);
-      const maneOuter = r * (cub ? 0.72 : 0.86 + (level - 4) * 0.03);
+      const maneOuter = r * (cub ? 0.58 : level <= 5 ? 0.78 : 0.86 + (level - 4) * 0.03);
       ctx.fillStyle = maneCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 1.4;
       ctx.beginPath();
       for (let i = 0; i < spikes * 2; i++) {
@@ -1897,7 +1901,7 @@
 
       // Body.
       ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine;
-      ctx.lineWidth = 2.2 + level * 0.1;
+      ctx.lineWidth = 2.2 + level * 0.1 + (level <= 5 ? 1.1 : 0);
       ctx.beginPath();
       ctx.moveTo(r * 0.82 * shape.len, 0);
       ctx.quadraticCurveTo(r * 0.6 * shape.len, -r * shape.wid, -r * 0.12 * shape.len, -r * (shape.wid + 0.02));
@@ -1913,9 +1917,9 @@
         ctx.fill();
       }
 
-      // Spine line + branching marks Lv4+ (retained afterwards).
-      if (level >= 4) {
-        ctx.strokeStyle = level <= 5 ? PAL.blood : (level >= 8 ? PAL.purple : PAL.jade); ctx.globalAlpha = 0.8;
+      // Spine line + branching marks Lv3+ (retained afterwards).
+      if (level >= 3) {
+        ctx.strokeStyle = level === 3 ? '#8fa5b3' : level <= 5 ? PAL.blood : (level >= 8 ? PAL.purple : PAL.jade); ctx.globalAlpha = 0.8;
         ctx.lineWidth = Math.max(1.4, r * 0.08); ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(-r * 0.72 * shape.len, 0); ctx.lineTo(r * 0.42 * shape.len, 0); ctx.stroke();
         ctx.lineWidth = Math.max(1.3, r * 0.07);
@@ -2019,17 +2023,18 @@
       // ---- z2 module: 脊變 sawtooth spine (Lv3 micro 3 spikes, grows) ----
       if (mod.ji) {
         const count = level === 3 ? 3 : (level <= 5 ? 5 : 6);
-        const spikeH = r * (level === 3 ? 0.2 : (level >= 8 ? 0.44 : 0.34)) * (1 + gNode * 0.08);
-        ctx.fillStyle = level <= 3 ? '#b9c8d2' : maneCol;
+        const spikeH = r * (level === 3 ? 0.44 : level <= 5 ? 0.46 : (level >= 8 ? 0.44 : 0.34)) * (1 + gNode * 0.08);
+        const spikeBase = level <= 5 ? 0.4 : 0.3;
+        ctx.fillStyle = level <= 5 ? '#e8dcc8' : maneCol;
         ctx.strokeStyle = level >= 8 ? PAL.purple : inkLine;
-        ctx.lineWidth = 1.3;
+        ctx.lineWidth = level <= 5 ? 2 : 1.3;
         for (let i = 0; i < count; i++) {
           const bx = (-0.62 + i * (1.0 / Math.max(1, count - 1))) * shape.len;
           for (const sgn of [-1, 1]) {
             ctx.beginPath();
-            ctx.moveTo(r * bx, sgn * r * 0.3);
-            ctx.lineTo(r * (bx - 0.14), sgn * (r * 0.3 + spikeH));
-            ctx.lineTo(r * (bx + 0.13), sgn * r * 0.36);
+            ctx.moveTo(r * bx, sgn * r * spikeBase);
+            ctx.lineTo(r * (bx - 0.16), sgn * (r * spikeBase + spikeH));
+            ctx.lineTo(r * (bx + 0.15), sgn * r * (spikeBase + 0.06));
             ctx.closePath(); ctx.fill(); ctx.stroke();
           }
         }
@@ -2075,7 +2080,10 @@
           ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 2;
           ctx.beginPath();
           if (cub) {
-            ctx.ellipse(r * (shape.headX + 0.08), sgn * r * 0.52, r * 0.2, r * 0.24, sgn * 0.4, 0, Math.PI * 2);
+            ctx.moveTo(r * (shape.headX - 0.18), sgn * r * 0.3);
+            ctx.lineTo(r * (shape.headX + 0.02), sgn * r * 0.82);
+            ctx.lineTo(r * (shape.headX + 0.3), sgn * r * 0.26);
+            ctx.closePath();
           } else {
             ctx.moveTo(r * 0.5, sgn * r * 0.3);
             ctx.lineTo(r * 0.86, sgn * r * shape.ear);
@@ -2086,7 +2094,10 @@
           ctx.fillStyle = accentCol;
           ctx.beginPath();
           if (cub) {
-            ctx.ellipse(r * (shape.headX + 0.1), sgn * r * 0.52, r * 0.1, r * 0.13, sgn * 0.4, 0, Math.PI * 2);
+            ctx.moveTo(r * (shape.headX - 0.06), sgn * r * 0.36);
+            ctx.lineTo(r * (shape.headX + 0.04), sgn * r * 0.68);
+            ctx.lineTo(r * (shape.headX + 0.2), sgn * r * 0.32);
+            ctx.closePath();
           } else {
             ctx.moveTo(r * 0.66, sgn * r * 0.34);
             ctx.lineTo(r * 0.86, sgn * r * shape.ear * 0.8);
@@ -2096,35 +2107,38 @@
           ctx.fill();
         }
         // Skull (cub big round head).
-        ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = 2.2;
+        ctx.fillStyle = bodyCol; ctx.strokeStyle = inkLine; ctx.lineWidth = level <= 5 ? 3.2 : 2.2;
         ctx.beginPath();
         ctx.ellipse(r * shape.headX, 0, r * shape.headR, r * shape.headR * 0.94, 0, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
         // Muzzle (cub short round, blood wolf long).
         ctx.beginPath();
         const mz = shape.muzzle;
-        ctx.moveTo(r * (shape.headX + 0.18), -r * 0.28);
-        ctx.quadraticCurveTo(r * (mz - 0.26), -r * 0.18, r * (mz - 0.04), -r * 0.06);
+        const mzW = level === 1 ? 0.22 : level <= 3 ? 0.36 : level <= 5 ? 0.32 : 0.28;
+        ctx.moveTo(r * (shape.headX + 0.18), -r * mzW);
+        ctx.quadraticCurveTo(r * (mz - 0.26), -r * mzW * 0.68, r * (mz - 0.04), -r * 0.06);
         ctx.lineTo(r * mz, 0);
         ctx.lineTo(r * (mz - 0.04), r * 0.06);
-        ctx.quadraticCurveTo(r * (mz - 0.26), r * 0.18, r * (shape.headX + 0.18), r * 0.28);
-        ctx.quadraticCurveTo(r * (shape.headX + 0.32), 0, r * (shape.headX + 0.18), -r * 0.28);
+        ctx.quadraticCurveTo(r * (mz - 0.26), r * mzW * 0.68, r * (shape.headX + 0.18), r * mzW);
+        ctx.quadraticCurveTo(r * (shape.headX + 0.32), 0, r * (shape.headX + 0.18), -r * mzW);
         ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.fillStyle = p.bloodBoilGlowTimer > 0 ? PAL.blood : PAL.ink;
         ctx.beginPath();
         ctx.ellipse(r * (mz - 0.03), 0, r * 0.1, r * 0.085, 0, 0, Math.PI * 2);
         ctx.fill();
         // ---- z2 module: 牙變 fangs (Lv2 micro white teeth, grows) ----
-        const fangBase = level === 1 ? 0.05 : level === 2 ? 0.1 : level === 3 ? 0.13
-          : level <= 5 ? 0.22 : 0.2;
+        const fangBase = level === 1 ? 0.05 : level === 2 ? 0.26 : level === 3 ? 0.3
+          : level <= 5 ? 0.32 : 0.2;
         const fang = r * fangBase * (gNode >= 1 && level <= 8 ? 1.4 : 1);
+        const fangY = level <= 5 ? 0.2 : 0.14;
         ctx.fillStyle = PAL.frost;
+        ctx.strokeStyle = inkLine; ctx.lineWidth = level <= 5 ? 1.6 : 1;
         for (const sgn of [-1, 1]) {
           ctx.beginPath();
-          ctx.moveTo(r * (mz - 0.42), sgn * r * 0.14);
-          ctx.lineTo(r * (mz - 0.26), sgn * (r * 0.14 + fang));
-          ctx.lineTo(r * (mz - 0.18), sgn * r * 0.11);
-          ctx.closePath(); ctx.fill();
+          ctx.moveTo(r * (mz - 0.46), sgn * r * fangY);
+          ctx.lineTo(r * (mz - 0.28), sgn * (r * fangY + fang));
+          ctx.lineTo(r * (mz - 0.16), sgn * r * (fangY - 0.03));
+          ctx.closePath(); ctx.fill(); if (level <= 5) ctx.stroke();
         }
         // Forehead mark Lv5+ retained (moon-gold diamond).
         if (level >= 5) {
@@ -2214,7 +2228,7 @@
         ctx.shadowColor = eyeCol;
         ctx.shadowBlur = mod.tong ? (gNode >= 1 && level <= 8 ? 18 : 13) : 7;
         ctx.fillStyle = eyeCol;
-        const eyeR = Math.max(2.4, r * (cub ? 0.13 : 0.12));
+        const eyeR = Math.max(2.4, r * (level <= 5 ? 0.15 : (cub ? 0.13 : 0.12)));
         ctx.beginPath();
         ctx.arc(r * (shape.headX + 0.14), -r * 0.22, eyeR, 0, Math.PI * 2);
         ctx.arc(r * (shape.headX + 0.14), r * 0.22, eyeR, 0, Math.PI * 2);
