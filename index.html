@@ -1429,11 +1429,14 @@
       ctx.translate(p.x, p.y);
       const pulse = 1 + Math.max(-0.012, Math.min(JB.CONFIG.DEVOUR_PULSE_MAX, p.pulseOffset || 0));
       const level = Math.max(1, Math.min(10, p.level));
+      // Character core v1: Lv1 drawn ~1.5x larger again than the
+      // readability pass (2.15 -> 3.0) so the wolf reads at normal
+      // camera; crystals/projectiles draw above the player.
       // Readability pass: Lv1-5 drawn ~1.65x larger than art-v2 main so
       // head/body/limbs/tail read at normal 1280x1100 camera (visual
       // only; hitbox/devour/values untouched). Lv6+ size unchanged.
       const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse
-        * (level <= 3 ? 2.15 : level <= 5 ? 1.95 : 1);
+        * (level === 1 ? 3.0 : level <= 3 ? 2.15 : level <= 5 ? 1.95 : 1);
       const mod = JB.modulesForLevel(level);
       const gNode = JB.growthNode(level, p.xp);
       const t = engine.time;
@@ -1701,6 +1704,338 @@
           }
         }
         ctx.restore();
+      }
+
+      if (level === 1) {
+        // ---- 主角角色美術核心 v1: Lv1 白狼幼崽 character core ----
+        // One recognisable running/attacking wolf (ears, muzzle, paws,
+        // body, tail) instead of geometric decoration. States: idle
+        // breathing, gallop run (diagonal leg pairs, body stretch/bob,
+        // tail streaming), attack lunge (muzzle thrust + jaw open +
+        // front paws reaching) driven by fire recency, hurt flash.
+        // Canvas modules already drawn above （氣變 streamers, growth
+        // nodes, halo, layered ground shadow) keep stacking; Lv2+
+        // keeps the existing path untouched. Visual only.
+        const m = moving;
+        const runPh = t * (8.5 + speed / 20);
+        const lungeAge = fireAge;
+        const lunge = lungeAge < 0.3
+          ? Math.sin(Math.min(1, lungeAge / 0.3) * Math.PI) : 0;
+        const breatheK = 0.5 + 0.5 * Math.sin(t * 3.0);
+        const gallop = Math.sin(runPh) * m;
+        const bob = Math.sin(runPh * 2) * 0.045 * m;
+        const blink = (t % 3.9) < 0.11 ? 0.15 : 1;
+        const earTwitch = Math.max(0, Math.sin(t * 1.7)) > 0.985
+          ? Math.sin(t * 46) * 0.16 : 0;
+        const detailA = hurtFlash ? 0.12 : 1;
+        const furLight = hurtFlash ? '#ffffff' : '#f7fafc';
+        const furMid = hurtFlash ? '#ffffff' : '#d9e4ec';
+        const furDark = hurtFlash ? '#f2f2f2' : '#a9bcca';
+        const furShade = hurtFlash ? 'rgba(200,25,25,0.20)' : 'rgba(84,105,124,0.55)';
+        const outline = hurtFlash ? PAL.blood : PAL.ink;
+        ctx.save();
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        // Gallop stretch/compress + lunge stretch (animation only).
+        ctx.translate(bob * r + lunge * r * 0.16, 0);
+        ctx.scale(1 + gallop * 0.045 + lunge * 0.09,
+          1 + (1 - m) * 0.03 * breatheK - gallop * 0.03);
+        if (hurtFlash) { ctx.shadowColor = PAL.blood; ctx.shadowBlur = 16; }
+
+        // Tail: big fluffy plume, wags idle, streams+bounces running.
+        const tailWag = Math.sin(t * (2.6 + 5.5 * m)) * (0.16 + 0.1 * m);
+        ctx.save();
+        ctx.translate(-r * 0.78, 0);
+        ctx.rotate(tailWag - lunge * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(r * 0.16, -r * 0.2);
+        ctx.quadraticCurveTo(-r * 0.55, -r * (0.52 - 0.14 * m), -r * 1.22, -r * (0.3 - 0.24 * m) + Math.sin(runPh) * r * 0.08 * m);
+        ctx.quadraticCurveTo(-r * 1.34, 0, -r * 1.2, r * (0.34 - 0.2 * m));
+        ctx.quadraticCurveTo(-r * 0.5, r * (0.54 - 0.12 * m), r * 0.16, r * 0.22);
+        ctx.quadraticCurveTo(-r * 0.1, 0, r * 0.16, -r * 0.2);
+        ctx.closePath();
+        const tailG = ctx.createLinearGradient(0, 0, -r * 1.3, 0);
+        tailG.addColorStop(0, furMid); tailG.addColorStop(0.65, furLight);
+        tailG.addColorStop(1, hurtFlash ? '#ffffff' : '#cfe8dd');
+        ctx.fillStyle = tailG; ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
+        ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+        // Tail fur chevrons sweeping to the jade-tipped plume end.
+        for (let k = 0; k < 4; k++) {
+          const tx = -r * (0.3 + k * 0.24), tw = r * (0.3 - k * 0.045);
+          ctx.strokeStyle = k === 3 && !hurtFlash
+            ? 'rgba(31,163,116,0.6)' : 'rgba(84,105,124,0.3)';
+          ctx.lineWidth = Math.max(1.6, r * 0.055);
+          ctx.beginPath();
+          ctx.moveTo(tx + r * 0.16, -tw);
+          ctx.quadraticCurveTo(tx - r * 0.08, 0, tx + r * 0.16, tw);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Legs: diagonal gait pairs (FL+HR / FR+HL). Two-segment legs
+        // with ink underlay, paws with toes+claws outside silhouette.
+        const legDefs = [
+          { hip: [0.42, -0.3], paw: [0.74, -0.8], ph: 0, front: true, far: true },
+          { hip: [-0.5, 0.32], paw: [-0.8, 0.82], ph: 0, front: false, far: false },
+          { hip: [0.42, 0.3], paw: [0.74, 0.8], ph: Math.PI, front: true, far: false },
+          { hip: [-0.5, -0.32], paw: [-0.8, -0.82], ph: Math.PI, front: false, far: true },
+        ];
+        const pawPos = [];
+        for (const leg of legDefs) {
+          const sw = Math.sin(runPh + leg.ph) * m;
+          const lift = Math.max(0, Math.cos(runPh + leg.ph)) * m;
+          let px = leg.paw[0] + sw * (leg.front ? 0.52 : 0.58);
+          let py = leg.paw[1] + Math.sign(leg.paw[1]) * lift * 0.1;
+          if (lunge > 0) px += leg.front ? lunge * 0.42 : -lunge * 0.34;
+          px *= r; py *= r;
+          pawPos.push([px, py, leg]);
+          const hx = leg.hip[0] * r, hy = leg.hip[1] * r;
+          const kx = (hx + px) / 2 + (leg.front ? -r * 0.1 : r * 0.14);
+          const ky = (hy + py) / 2 + Math.sign(leg.paw[1]) * r * 0.16;
+          // Paw ground contact shadow (offset down-screen in local frame).
+          ctx.fillStyle = 'rgba(0,0,0,0.4)';
+          ctx.beginPath();
+          ctx.ellipse(px + r * 0.05, py + r * 0.17, r * 0.2, r * 0.09, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Upper + lower leg, ink underlay then fur.
+          for (const pass of [0, 1]) {
+            ctx.strokeStyle = pass === 0 ? outline : (leg.far ? furDark : furMid);
+            ctx.lineWidth = r * (pass === 0 ? 0.44 : 0.35);
+            ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(kx, ky); ctx.stroke();
+            ctx.lineWidth = r * (pass === 0 ? 0.35 : 0.26);
+            ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(px, py); ctx.stroke();
+          }
+          // Thigh/shoulder muscle mass.
+          ctx.fillStyle = leg.far ? furDark : furMid;
+          ctx.strokeStyle = outline; ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(hx + (leg.front ? r * 0.04 : -r * 0.06), hy + Math.sign(hy) * r * 0.1,
+            r * (leg.front ? 0.3 : 0.36), r * 0.24, Math.sign(hy) * 0.5, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        }
+
+        // Body: chest wide, waist tucked, hips round; dorsal ridge.
+        const bodyG = ctx.createLinearGradient(-r, 0, r, 0);
+        bodyG.addColorStop(0, furDark); bodyG.addColorStop(0.45, furMid);
+        bodyG.addColorStop(1, furLight);
+        ctx.fillStyle = bodyG; ctx.strokeStyle = outline; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.86, 0);
+        ctx.quadraticCurveTo(r * 0.72, -r * 0.5, r * 0.3, -r * 0.54);
+        ctx.quadraticCurveTo(-r * 0.25, -r * 0.46, -r * 0.68, -r * 0.44);
+        ctx.quadraticCurveTo(-r * 1.0, -r * 0.3, -r * 1.0, 0);
+        ctx.quadraticCurveTo(-r * 1.0, r * 0.3, -r * 0.68, r * 0.44);
+        ctx.quadraticCurveTo(-r * 0.25, r * 0.46, r * 0.3, r * 0.54);
+        ctx.quadraticCurveTo(r * 0.72, r * 0.5, r * 0.86, 0);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+        // Flank shading + belly shade + dorsal highlight (body sheen).
+        ctx.save();
+        ctx.clip();
+        for (const sgn of [-1, 1]) {
+          const sg = ctx.createLinearGradient(0, 0, 0, sgn * r * 0.55);
+          sg.addColorStop(0, 'rgba(84,105,124,0)');
+          sg.addColorStop(1, furShade);
+          ctx.fillStyle = sg;
+          ctx.fillRect(-r * 1.05, sgn < 0 ? -r * 0.6 : 0, r * 2.1, r * 0.6);
+        }
+        const sheen = ctx.createRadialGradient(r * 0.25, -r * 0.2, r * 0.05, r * 0.1, 0, r * 0.95);
+        sheen.addColorStop(0, `rgba(255,255,255,${0.85 * detailA})`);
+        sheen.addColorStop(0.55, `rgba(255,255,255,${0.28 * detailA})`);
+        sheen.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sheen;
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 1.0, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+        // Flank fur chevrons swept backward.
+        ctx.lineWidth = Math.max(1.6, r * 0.05);
+        for (let k = 0; k < 3; k++) {
+          const fx = r * (0.35 - k * 0.42);
+          for (const sgn of [-1, 1]) {
+            ctx.strokeStyle = 'rgba(84,105,124,0.35)';
+            ctx.beginPath();
+            ctx.moveTo(fx, sgn * r * 0.3);
+            ctx.quadraticCurveTo(fx - r * 0.16, sgn * r * 0.44, fx - r * 0.34, sgn * r * 0.48);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+        // Paws on top of body edge: toes + claws read as front paws.
+        for (const [px, py, leg] of pawPos) {
+          ctx.fillStyle = leg.far ? furMid : furLight;
+          ctx.strokeStyle = outline; ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.ellipse(px, py, r * 0.26, r * 0.19, 0, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = furShade; ctx.lineWidth = 1.6;
+          for (const ty of [-0.07, 0, 0.07]) {
+            ctx.beginPath();
+            ctx.moveTo(px + r * 0.08, py + ty * r);
+            ctx.lineTo(px + r * 0.19, py + ty * r * 1.25);
+            ctx.stroke();
+            ctx.fillStyle = hurtFlash ? '#ffffff' : '#eef3f6';
+            ctx.strokeStyle = outline; ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(px + r * 0.18, py + ty * r * 1.25 - r * 0.028);
+            ctx.lineTo(px + r * 0.3, py + ty * r * 1.45);
+            ctx.lineTo(px + r * 0.18, py + ty * r * 1.25 + r * 0.028);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+        }
+
+        // Neck ruff: layered cheek mane behind the head.
+        const headX = r * (0.88 + lunge * 0.3 + Math.sin(runPh) * 0.05 * m);
+        ctx.fillStyle = furDark; ctx.strokeStyle = outline; ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        const ruffN = 9;
+        for (let i = 0; i <= ruffN; i++) {
+          const a = Math.PI * 0.62 + (i / ruffN) * Math.PI * 0.76;
+          const rad = r * (i % 2 === 0 ? 0.62 : 0.47);
+          const mx = headX - r * 0.28 + Math.cos(a) * rad;
+          const my = Math.sin(a) * rad * 1.08;
+          if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+        }
+        ctx.quadraticCurveTo(headX - r * 0.05, 0, headX - r * 0.28 + Math.cos(Math.PI * 0.62) * r * 0.62,
+          Math.sin(Math.PI * 0.62) * r * 0.67);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        // Ears: tall triangles, flatten back when running/lunging.
+        const earBack = 0.25 * m + 0.45 * lunge;
+        for (const sgn of [-1, 1]) {
+          const tw = sgn < 0 ? earTwitch : 0;
+          ctx.fillStyle = furMid; ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(headX - r * 0.3, sgn * r * 0.26);
+          ctx.quadraticCurveTo(headX - r * (0.34 + earBack), sgn * r * 0.78,
+            headX - r * (0.08 + earBack * 0.9) + tw * r, sgn * r * 0.92);
+          ctx.quadraticCurveTo(headX + r * 0.16, sgn * r * 0.6, headX + r * 0.2, sgn * r * 0.24);
+          ctx.quadraticCurveTo(headX - r * 0.05, sgn * r * 0.36, headX - r * 0.3, sgn * r * 0.26);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = hurtFlash ? '#ffffff' : 'rgba(31,163,116,0.32)';
+          ctx.beginPath();
+          ctx.moveTo(headX - r * 0.16, sgn * r * 0.36);
+          ctx.quadraticCurveTo(headX - r * (0.2 + earBack * 0.8), sgn * r * 0.68,
+            headX - r * (0.04 + earBack * 0.8) + tw * r, sgn * r * 0.78);
+          ctx.quadraticCurveTo(headX + r * 0.08, sgn * r * 0.52, headX + r * 0.06, sgn * r * 0.34);
+          ctx.quadraticCurveTo(headX - r * 0.05, sgn * r * 0.44, headX - r * 0.16, sgn * r * 0.36);
+          ctx.closePath(); ctx.fill();
+        }
+
+        // Skull: wedge head, forehead tuft, cheek spikes.
+        const skullG = ctx.createRadialGradient(headX + r * 0.12, -r * 0.14, r * 0.06, headX, 0, r * 0.55);
+        skullG.addColorStop(0, furLight); skullG.addColorStop(1, furMid);
+        ctx.fillStyle = skullG; ctx.strokeStyle = outline; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(headX + r * 0.5, 0);
+        ctx.quadraticCurveTo(headX + r * 0.42, -r * 0.48, headX - r * 0.05, -r * 0.55);
+        ctx.quadraticCurveTo(headX - r * 0.52, -r * 0.5, headX - r * 0.56, 0);
+        ctx.quadraticCurveTo(headX - r * 0.52, r * 0.5, headX - r * 0.05, r * 0.55);
+        ctx.quadraticCurveTo(headX + r * 0.42, r * 0.48, headX + r * 0.5, 0);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = furMid;
+        for (const sgn of [-1, 1]) for (let k = 0; k < 3; k++) {
+          ctx.beginPath();
+          ctx.moveTo(headX - r * (0.18 + k * 0.14), sgn * r * (0.4 - k * 0.05));
+          ctx.lineTo(headX - r * (0.52 + k * 0.16), sgn * r * (0.52 - k * 0.04));
+          ctx.lineTo(headX - r * (0.3 + k * 0.14), sgn * r * 0.3);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        for (let k = -1; k <= 1; k++) {
+          ctx.beginPath();
+          ctx.moveTo(headX + r * 0.16, k * r * 0.14);
+          ctx.lineTo(headX - r * 0.3, k * r * 0.24);
+          ctx.lineTo(headX - r * 0.02, k * r * 0.3);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+
+        // Muzzle thrusts forward on lunge; jaw opens, fangs show.
+        const mzX = headX + r * (0.92 + lunge * 0.22);
+        const jaw = lunge * 0.34;
+        if (lunge > 0.08) {
+          ctx.fillStyle = 'rgba(120,10,18,0.92)';
+          ctx.beginPath();
+          ctx.moveTo(headX + r * 0.3, -r * 0.13);
+          ctx.lineTo(mzX - r * 0.04, 0);
+          ctx.lineTo(headX + r * 0.3, r * 0.13);
+          ctx.quadraticCurveTo(headX + r * 0.52, 0, headX + r * 0.3, -r * 0.13);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = furLight; ctx.strokeStyle = outline; ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(headX + r * 0.24, -r * 0.33);
+        ctx.quadraticCurveTo(mzX - r * 0.34, -r * 0.3, mzX, -r * 0.09);
+        ctx.quadraticCurveTo(mzX + r * 0.05, 0, mzX, r * 0.07);
+        ctx.quadraticCurveTo(mzX - r * 0.34, r * (0.3 - jaw * 0.2), headX + r * 0.24, r * 0.33);
+        ctx.quadraticCurveTo(headX + r * 0.44, 0, headX + r * 0.24, -r * 0.27);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Nose + highlight + mouth line.
+        ctx.fillStyle = hurtFlash ? PAL.blood : PAL.ink;
+        ctx.beginPath();
+        ctx.ellipse(mzX - r * 0.02, 0, r * 0.11, r * 0.095, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.ellipse(mzX - r * 0.05, -r * 0.035, r * 0.04, r * 0.026, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = furShade; ctx.lineWidth = 1.8;
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(mzX - r * 0.06, sgn * r * 0.06);
+          ctx.quadraticCurveTo(mzX - r * 0.34, sgn * r * (0.16 + jaw * 0.25),
+            headX + r * 0.34, sgn * r * (0.17 + jaw * 0.3));
+          ctx.stroke();
+        }
+        // Fangs: small idle, bared on lunge.
+        const fangL = r * (0.09 + lunge * 0.17);
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = outline; ctx.lineWidth = 1.4;
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(mzX - r * 0.34, sgn * r * 0.14);
+          ctx.lineTo(mzX - r * 0.2, sgn * (r * 0.14 + fangL));
+          ctx.lineTo(mzX - r * 0.1, sgn * r * 0.11);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        // Eyes: almond jade, pupil, catchlight, brow; blink idle.
+        for (const sgn of [-1, 1]) {
+          const ex = headX + r * 0.24, ey = sgn * r * 0.29;
+          ctx.strokeStyle = furShade; ctx.lineWidth = Math.max(2, r * 0.06);
+          ctx.beginPath();
+          ctx.moveTo(ex - r * 0.2, ey - sgn * r * 0.05);
+          ctx.quadraticCurveTo(ex, ey - sgn * r * 0.14, ex + r * 0.2, ey - sgn * r * 0.02);
+          ctx.stroke();
+          ctx.save();
+          ctx.shadowColor = hurtFlash ? PAL.blood : PAL.jade;
+          ctx.shadowBlur = 9;
+          ctx.fillStyle = hurtFlash ? PAL.blood : PAL.jade;
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, r * 0.14, r * 0.115 * blink, sgn * 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          if (blink > 0.5) {
+            ctx.fillStyle = PAL.ink;
+            ctx.beginPath();
+            ctx.ellipse(ex + r * 0.03, ey, r * 0.045, r * 0.07, sgn * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.95)';
+            ctx.beginPath();
+            ctx.arc(ex + r * 0.055, ey - r * 0.04, r * 0.032, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        // Lunge claw arcs in front of the muzzle (local, brief).
+        if (lunge > 0.05) {
+          ctx.strokeStyle = PAL.frost; ctx.lineCap = 'round';
+          for (const sgn of [-1, 1]) {
+            ctx.globalAlpha = 0.8 * lunge;
+            ctx.lineWidth = Math.max(2.6, r * 0.09);
+            ctx.beginPath();
+            ctx.arc(headX + r * 0.55, sgn * r * 0.3, r * 1.02,
+              sgn * 0.3 - 0.62, sgn * 0.3 + 0.62);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+        ctx.restore();
+        return;
       }
 
       if (level >= 10) {
