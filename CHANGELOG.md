@@ -1,5 +1,11 @@
 # Changelog
 
+## Lv8 三首妖狼逐幀 Sprite 動畫 v2（待機 6／奔跑 8／攻擊 8）— 2026-12-09
+
+按用戶升級規格重做逐幀（base main d440cda，只更新 PR #21，唔 merge）：以同一張原始三首妖狼作角色基準生成三組 sprite sheet——待機 6 幀（胸腹起伏、三頭細微獨立動作、尾慢慢擺）、奔跑 8 幀（前後肢交替 gallop、身體起伏、尾向後飄）、攻擊 8 幀（蓄力壓低→三頭前伸張口露獠牙前爪前探→峰值→回復），逐幀目視驗收 22/22 三頭齊全、身份大小位置毛色、身體四肢尾爪比例、3/4 視角、光源輪廓一致，無文字背景展示台。摳白底 flood-fill＋alpha matting＋去白暈，連通域抽每幀最大主體去鄰幀碎片；獨立 PNG 每幀 1024×1024 真透明（四角 alpha=0、半透明邊緣約 1.0–1.3%），固定順序 idle_01–06、run_01–08、attack_01–08，另合併 Sprite Sheet（4096×1536，8×3 格 512px）；各 sheet 以中位 trim 闊度正規化至 820px（sheet 間唔跳大細、sheet 內單一縮放唔拉伸），中心 x 511–512、腳底基線 y=940 全 22 幀對齊。獨立 PNG 同 Sprite Sheet 本地保留 `assets/lv8-sprite/`（binary 未能經 push 工具入 repo，見 assets/README.md）；遊戲內 448×448 WebP 總 565,754 bytes base64 內嵌，index.html 總 2,729,528 bytes。
+
+播放真實時間：待機 6 幀 ping-pong 約 6fps、奔跑 8 幀 10–14fps 跟移速、攻擊 8 幀一次 0.56 秒節流（三頭開火唔重啟、F1–F4 唔暴走）；朝向翻面、腳底中心碰撞對齊、完整可見、受擊閃白、落地陰影、吞噬脈衝保留；逐幀失敗回退單張素材，?lv8frames=0 單張、?lv8asset=0 程序版；三頭獨立鎖敵冷卻傷害彈幕同所有正式數值不變（數值表同 main 逐項相同），變身漫畫升級、晶核彈幕 HUD 層級保留，Lv8 影狼=0，Lv1–7／Lv9／Lv10 唔改。Headless 真流程 16/16 PASS，console error 0（Google Fonts sandbox 除外）；效能 headless 錄影期間 avg frame 約 59.9ms／p95 100ms（軟件渲染＋錄影開銷，唔代表真機 FPS，真機流暢度待驗收）。已知：待機幀間變化細微（呼吸感弱）、攻擊蓄力段同奔跑姿勢接近，手感待用戶試玩。
+
 ## Lv8 三首妖狼逐幀動畫（待機 4／奔跑 6／攻擊 4）— 2026-12-09
 
 喺 PR #21 單張素材版之上加入逐幀版（base main d440cda，只更新 PR，唔 merge）：已驗收 sprite sheets（待機 4 幀 2x2、奔跑 6 幀 3x2 gallop、攻擊 4 幀 2x2 蓄力→撲擊張口→峰值→收勢，全部三頭齊全、白底、無文字）逐幀摳白底——整張 sheet flood-fill＋alpha matting＋去白暈 decontaminate，連通域抽取每幀最大主體（格線唔均分、角色少少越格都唔切爛頭尾、無鄰幀碎片），封閉白洞（腿間）一併去除；每幀 trim 後按中心＋腳底（bbox 底）對齊統一畫布 464×403，各 sheet 以最大 bbox 闊度做縮放基準（448px，幀間比例一致、唔逐幀拉伸），四角 alpha=0。14 幀 WebP q82 逐幀 25,898–37,462 bytes（單幀 ≤40KB），總 443,834 bytes base64 內嵌 `index.html`（push 工具唔支援 binary），`index.html` 總 2,545,110 bytes。
