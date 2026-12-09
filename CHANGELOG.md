@@ -1,5 +1,11 @@
 # Changelog
 
+## Lv8 三首妖狼逐幀動畫（待機 4／奔跑 6／攻擊 4）— 2026-12-09
+
+喺 PR #21 單張素材版之上加入逐幀版（base main d440cda，只更新 PR，唔 merge）：已驗收 sprite sheets（待機 4 幀 2x2、奔跑 6 幀 3x2 gallop、攻擊 4 幀 2x2 蓄力→撲擊張口→峰值→收勢，全部三頭齊全、白底、無文字）逐幀摳白底——整張 sheet flood-fill＋alpha matting＋去白暈 decontaminate，連通域抽取每幀最大主體（格線唔均分、角色少少越格都唔切爛頭尾、無鄰幀碎片），封閉白洞（腿間）一併去除；每幀 trim 後按中心＋腳底（bbox 底）對齊統一畫布 464×403，各 sheet 以最大 bbox 闊度做縮放基準（448px，幀間比例一致、唔逐幀拉伸），四角 alpha=0。14 幀 WebP q82 逐幀 25,898–37,462 bytes（單幀 ≤40KB），總 443,834 bytes base64 內嵌 `index.html`（push 工具唔支援 binary），`index.html` 總 2,545,110 bytes。
+
+播放用真實時間（performance.now）：待機 idle 4 幀 ping-pong 約 5fps 呼吸、移動 run 6 幀 9–12fps 跟移動速度、攻擊觸發播 attack 4 幀一次 0.42 秒後返 idle/run；三頭各自開火唔重啟動畫（攻擊 clip 每 0.42 秒最多啟動一次節流），F1–F4 測試速度唔令動畫暴走（實測 F4 下 1.5 秒攻擊啟動 3 次）。朝向翻面、腳底中心碰撞對齊、完整唔裁切、受擊閃白（逐幀 tint）、落地陰影、吞噬脈衝保留；逐幀載入失敗／alpha 閘門唔過回退單張素材版，`?lv8frames=0` 單張版、`?lv8asset=0` 程序版，三頭獨立鎖敵冷卻傷害彈幕數量方向同所有正式數值不變（數值表同 main 逐項相同），變身停頓震屏咆哮形態名稱漫畫升級流程、晶核彈幕敵人 HUD 層級保留，Lv8 影狼=0，Lv1–7／Lv9／Lv10 唔改。Headless 真流程 16/16 PASS（1280×1100：idle/run/attack 幀循環、三頭獨立開火、影狼=0、F4 節流、fallback 兩級、alpha 閘門、數值相同），console error 0（Google Fonts sandbox 除外），效能 avg frame 16.67ms／p95 16.7ms（headless 軟件渲染，無錄影量測）。
+
 ## Lv8 三首妖狼 Nano Banana 3 素材整合測試（A/B）— 2026-12-09
 
 獨立 A/B 測試（base main，含 P3 吞噬回饋同 P4 戰場可讀性）。用戶指定三首素材原檔原樣保留喺 `assets/`（連陰影版同陰影單圖，見 `assets/README.md`），唔重新生成、重繪或改變角色設計。工具量測：素材真格式 JPEG 1024×1024、RGB、無 alpha 通道、四角純白 (255,255,255)，白底焗死並非透明 PNG。用戶其後批准摳走白底再整合：flood-fill＋alpha matting 只去除純白背景（四角 alpha=0、邊緣去白暈 decontaminate、半透明邊緣約 1.9%），角色設計顏色耳爪尾三首完整保留；摳好透明圖（790×670）縮至 640px WebP（66,994 bytes）base64 內嵌 `index.html`（push 工具唔支援 binary），`JB.LV8_ASSET.present=true`，Lv8 預設素材版，`?lv8asset=0`／載入失敗／alpha 閘門唔過即時回退程序化版本（程序 rig 唔覆蓋唔刪除）。資產繪製 3/4 視角保持直立、跟水平朝向翻面，腳底對齊現有落地陰影線、中心對齊主角定位、完整唔裁切，輕微呼吸／起伏／攻擊前伸，受擊閃白保留。只掂 Lv8 繪製分支；Lv1–Lv7、Lv9、Lv10 外觀玩法數值不變，三頭獨立鎖敵冷卻傷害投射物彈幕方向、變身停頓震屏咆哮形態名漫畫升級流程、吞噬脈衝攻擊特效、晶核彈幕敵人 HUD 層級全部保留，Lv8 唔生成影狼（影狼只 Lv9）。
