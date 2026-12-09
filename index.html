@@ -165,7 +165,7 @@
     CORPSE_BLINK_TIME: 3,
     DEVOUR_RADIUS: 135,
     DEVOUR_FLY_TIME: 0.38,
-    DEVOUR_HEAL_PCT: 0.008,
+    DEVOUR_HEAL_PCT: 0.0022, // P8: was 0.008; devouring no longer out-heals contact
     COMBO_WINDOW: 2.5,
     COMBO_THRESHOLD: 3,
     BLOOD_BOIL_DURATION: 3.0,
@@ -193,14 +193,21 @@
     DEVOUR_FX_FRAME_CAP: 90,
     DEVOUR_FX_TIER_PARTICLES: { normal: 12, combo: 22, boil: 30, elite: 38 },
     MAX_CORPSES: 80,
-    LEVELUP_HEAL_PCT: 0.25,
+    LEVELUP_HEAL_PCT: 0, // P8: was 0.25; level-up keeps only the maxHp delta, no wash heal
     EARLY_DMG_HALVE_TIME: 20,
-    ENEMY_HP_SCALE_PER_MIN: 0.12,
-    ENEMY_DMG_SCALE_PER_MIN: 0.06,
-    // Elite enemies (v1): first at 24s, then every 26-34s, max 1 alive.
+    // P8: enemies out-scale the wolf over time so standing still dies and
+    // late waves bite; XP yield cut lengthens the run toward 3-4 minutes
+    // without touching the locked Lv9 1020 / Lv10 1280 thresholds.
+    ENEMY_HP_SCALE_PER_MIN: 0.45, // was 0.12
+    ENEMY_DMG_SCALE_PER_MIN: 0.30, // was 0.06
+    ENEMY_SPEED_SCALE_PER_MIN: 0.05, // new in P8
+    XP_MULT: 0.50, // new in P8: kill/devour妖力 yield (half/half split unchanged)
+    DEVOUR_RADIUS_PCT_CAP: 0.96, // new in P8: maw picks cap at +96% (135 -> ~265px)
+    PACK_SPAWN_INTERVAL_MULT: 0.45, // new in P8: Lv9 pack-battle wait spawns denser
+    // Elite enemies (v1): first at 24s, then every 22-30s (P8), max 1 alive.
     ELITE_FIRST_AT: 24,
-    ELITE_INTERVAL_MIN: 26,
-    ELITE_INTERVAL_MAX: 34,
+    ELITE_INTERVAL_MIN: 22, // P8: was 26
+    ELITE_INTERVAL_MAX: 30, // P8: was 34
   };
 
   // Day 1-2 pacing: small evolve ~10-15s, big evolve ~30-45s.
@@ -15909,17 +15916,25 @@
     tiequ: { id: 'tiequ', name: '鐵軀', desc: '護甲光效，受傷 -15%', color: '#cfd8e3', slotClass: 'iron' },
   };
 
+  // P8: 90s+ spawns denser (batch 3->4, interval 0.68->0.60) and a 150s+
+  // tier keeps pressure rising into the Lv9 wait; early waves unchanged.
   JB.WAVES = [
     { start: 0,   end: 30,   interval: 0.95, batch: 2, pool: [['sanxiu', 7], ['xiaoyao', 3]] },
     { start: 30,  end: 90,   interval: 0.78, batch: 3, pool: [['sanxiu', 6], ['xiaoyao', 3], ['nushou', 1], ['jifeng', 1]] },
-    { start: 90,  end: 9999, interval: 0.68, batch: 3, pool: [['sanxiu', 5], ['xiaoyao', 3], ['nushou', 1], ['jifeng', 2], ['shixiong', 1]] },
+    { start: 90,  end: 150,  interval: 0.60, batch: 4, pool: [['sanxiu', 5], ['xiaoyao', 3], ['nushou', 1], ['jifeng', 2], ['shixiong', 1]] },
+    { start: 150, end: 9999, interval: 0.50, batch: 4, pool: [['sanxiu', 4], ['xiaoyao', 3], ['nushou', 1], ['jifeng', 3], ['shixiong', 2]] },
   ];
 
-  // The only three level-up choices in Day 1-2.
+  // The only three level-up choices. P8 rework so no single pick line is
+  // free: attack is a qualitative cooldown cut (stacks multiplicatively,
+  // 0.38s * 0.92^stacks, +5% damage rider) instead of flat +20% damage;
+  // maw is +16% with a
+  // +96% total cap instead of +35% uncapped (~513px); speed also pulls
+  // crystals in faster so it competes with maw for devour pace.
   JB.LEVELUP_CHOICES = [
-    { id: 'atk',   name: '加攻擊',   desc: '彈幕傷害 +20%', stat: 'dmgPct',          val: 0.20 },
-    { id: 'speed', name: '加移速',   desc: '移動速度 +10%', stat: 'speedPct',        val: 0.10 },
-    { id: 'maw',   name: '加吞噬範圍', desc: '吞噬半徑 +35%', stat: 'devourRadiusPct', val: 0.35 },
+    { id: 'atk',   name: '加攻擊',   desc: '攻擊冷卻 -8%、傷害 +5%（可疊加）', stat: 'atkCdStacks',     val: 1 },
+    { id: 'speed', name: '加移速',   desc: '移速 +10%（上限+60%），晶核飛入加快', stat: 'speedPct', val: 0.10 },
+    { id: 'maw',   name: '加吞噬範圍', desc: '吞噬半徑 +16%（上限 +96%）', stat: 'devourRadiusPct', val: 0.16 },
   ];
 })(window);
 
@@ -15978,16 +15993,19 @@
         const headCount = player.level >= 8 ? 3 : (player.level >= 6 ? 2 : 1);
         if (headCount === 2 && !cs.dualHeads) {
           cs.dualHeads = true;
-          cs.headTimers[1] = cs.headTimers[0] + 0.19;
+          cs.headTimers[1] = cs.headTimers[0] + 0.19 * Math.pow(0.92, (player.stats && player.stats.atkCdStacks) || 0);
         }
         if (headCount === 3 && !cs.tripleHeads) {
           cs.tripleHeads = true;
           cs.dualHeads = true;
           // Re-stagger all three by a third of the cooldown (0.38 / 3).
           const base = Math.min(cs.headTimers[0], 0.1);
-          cs.headTimers = [base, base + 0.127, base + 0.253];
+          const stagger = Math.pow(0.92, (player.stats && player.stats.atkCdStacks) || 0);
+          cs.headTimers = [base, base + 0.127 * stagger, base + 0.253 * stagger];
         }
         const tips = this.headTips(player);
+        // P8: attack picks cut the volley cooldown multiplicatively.
+        const cdBase = 0.38 * Math.pow(0.92, (player.stats && player.stats.atkCdStacks) || 0);
         for (let head = 0; head < headCount; head++) {
           cs.headTimers[head] -= dt;
           if (head === 0) cs.attackTimer = cs.headTimers[0];
@@ -16001,7 +16019,7 @@
             for (let o = 0; o < headCount; o++) {
               if (o !== head) sinceOther = Math.min(sinceOther, engine.time - cs.headLastFireAt[o]);
             }
-            const share = 0.38 / headCount;
+            const share = cdBase / headCount;
             if (sinceOther < (headCount === 2 ? 0.12 : share * 0.65)) {
               cs.headTimers[head] = share - sinceOther;
               continue;
@@ -16017,7 +16035,7 @@
             target = engine.findNearestEnemy(player.x, player.y, 500);
           }
           if (!target) { cs.headTimers[head] = 0.08; continue; }
-          cs.headTimers[head] = 0.38;
+          cs.headTimers[head] = cdBase;
           cs.headTargets[head] = target.id;
           cs.headLastFireAt[head] = engine.time;
           const fromX = headCount > 1 ? tip.x : player.x;
@@ -20136,7 +20154,7 @@
         bloodBoilGlowTimer: 0, pulseOffset: 0, pulseVel: 0,
         devourFlashTimer: 0, flashTimer: 0, armorFlashTimer: 0,
         traits: [], growthNode: 0,
-        stats: { devourRadiusPct: 0, speedPct: 0, dmgPct: 0 },
+        stats: { devourRadiusPct: 0, speedPct: 0, dmgPct: 0, atkCdStacks: 0 },
       };
       this.charDef.initState(this.player);
     }
@@ -20488,11 +20506,15 @@
         if (!this.enemies.some((e) => e.elite)) this._spawnElite();
       }
       const wave = this._getCurrentWave();
+      // P8: the Lv9 30s pack-battle wait is a渡劫, not a breather:
+      // spawns come faster and two per batch heavier (density only, no
+      // extra damage), so the shadow wolves alone cannot hold the line.
+      const packPressure = this.packActive && this.player.level === 9;
       this.spawnTimer -= dt * this.debug.spawnMult;
       if (this.spawnTimer <= 0) {
-        this.spawnTimer = wave.interval;
+        this.spawnTimer = wave.interval * (packPressure ? JB.CONFIG.PACK_SPAWN_INTERVAL_MULT : 1);
         if (this.enemies.length < JB.CONFIG.MAX_ENEMIES) {
-          const count = Math.min(wave.batch, JB.CONFIG.MAX_ENEMIES - this.enemies.length);
+          const count = Math.min(wave.batch + (packPressure ? 2 : 0), JB.CONFIG.MAX_ENEMIES - this.enemies.length);
           for (let i = 0; i < count; i++) {
             let typeId = this._pickWeighted(wave.pool);
             const cap = JB.ENEMIES[typeId].cap;
@@ -20566,7 +20588,8 @@
         id: this._nextId++, typeId, name: tpl.name, x, y, angle: 0,
         radius: tpl.radius,
         hp: Math.round(tpl.hp * hpScale), maxHp: Math.round(tpl.hp * hpScale),
-        dmg: tpl.dmg * dmgScale, xp: tpl.xp, speed: tpl.speed,
+        dmg: tpl.dmg * dmgScale, xp: tpl.xp,
+        speed: tpl.speed * (1 + JB.CONFIG.ENEMY_SPEED_SCALE_PER_MIN * minutes), // P8
         color: tpl.color, accent: tpl.accent, ai: tpl.ai,
         elite: tpl.elite || null, trait: tpl.trait || null,
         boltDmg: (tpl.boltDmg || 0) * dmgScale,
@@ -20848,14 +20871,16 @@
         this.audio.playLevelUpConfirm();
       }
       // Kill gives half the妖力; devouring the crystal gives the other half.
-      this._gainXp(enemy.xp * 0.5);
+      // P8: total yield scaled by XP_MULT to lengthen the run (thresholds locked).
+      const xpGain = enemy.xp * JB.CONFIG.XP_MULT;
+      this._gainXp(xpGain * 0.5);
       if (this.corpses.length >= JB.CONFIG.MAX_CORPSES) this.corpses.shift();
       // Blood-meat crystal appears at the corpse spot and stays there
       // (12s) until the wolf comes close enough to devour it.
       this.corpses.push({
         x: enemy.x, y: enemy.y,
         radius: Math.max(13, enemy.radius),
-        xp: enemy.xp * 0.5,
+        xp: xpGain * 0.5,
         life: JB.CONFIG.CORPSE_LIFETIME,
         age: 0,
         seed: Math.random() * Math.PI * 2,
@@ -20907,7 +20932,9 @@
           c.flyT = 0;
           c.trail = [{ x: c.x, y: c.y }];
           c.fromX = c.x; c.fromY = c.y;
-          c.flyDur = Math.max(0.3, Math.min(0.52, JB.CONFIG.DEVOUR_FLY_TIME + dist / 900));
+          // P8: speed picks also speed the crystal flight (up to -35%).
+          c.flyDur = Math.max(0.2, Math.min(0.52, JB.CONFIG.DEVOUR_FLY_TIME + dist / 900)
+            * (1 - Math.min(0.35, (p.stats.speedPct || 0) * 0.45)));
           // Arc control point: midpoint lifted sideways/up for a curved path.
           const mx = (c.x + p.x) / 2, my = (c.y + p.y) / 2;
           const dx = p.x - c.x, dy = p.y - c.y;
@@ -21167,6 +21194,13 @@
       const p = this.player;
       this.audio.playLevelUpConfirm();
       p.stats[card.stat] = (p.stats[card.stat] || 0) + card.val;
+      // P8: attack picks are primarily cooldown, with a small damage rider
+      // so early atk picks are not pure dead weight before heads multiply.
+      if (card.id === 'atk') p.stats.dmgPct = (p.stats.dmgPct || 0) + 0.05;
+      // P8: maw radius bonus is capped so it cannot snowball to full-screen.
+      if (p.stats.devourRadiusPct > JB.CONFIG.DEVOUR_RADIUS_PCT_CAP) {
+        p.stats.devourRadiusPct = JB.CONFIG.DEVOUR_RADIUS_PCT_CAP;
+      }
       this.floatingTexts.push({
         x: p.x, y: p.y - 44 * p.scale, text: card.name,
         color: '#f5d061', crit: true, size: 19, life: 0.9, maxLife: 0.9,
@@ -21376,6 +21410,8 @@
         devourFxThisFrame: this._devourFxThisFrame,
         enemies: this.enemies.length, corpses: this.corpses.length,
         projectiles: JB.LEVELS[p.level - 1].projectiles,
+        atkCd: Math.round(0.38 * Math.pow(0.92, p.stats.atkCdStacks || 0) * 1000) / 1000,
+        devourRadius: Math.round(this.getDevourRadius()),
         scale: Math.round(p.scale * 100) / 100,
         pulsePct: Math.round((p.pulseOffset || 0) * 1000) / 10,
         bloodBoilGlow: p.bloodBoilGlowTimer > 0,
