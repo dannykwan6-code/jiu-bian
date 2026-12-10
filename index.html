@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>九變 Day 1–2 核心戰鬥</title>
+<title>九變</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet" />
@@ -190,6 +190,27 @@
     MAX_PLAYER_SCALE: 1.95,
     BLOOD_BOIL_COMBO: 10,
     BLOOD_BOIL_GLOW_DURATION: 0.9,
+    // Juice P1 (visual/audio only — no balance value lives here):
+    // combo-milestone banner lifetime; evolution barrage x2 window;
+    // elite-burst shard count / scatter radius / faster suction.
+    COMBO_MILESTONE_DURATION: 0.9,
+    COMBO_MILESTONES: [10, 25],
+    EVOLVE_BARRAGE_WINDOW: 5,
+    ELITE_SHARD_MIN: 8,
+    ELITE_SHARD_MAX: 12,
+    ELITE_SHARD_RADIUS: 200,
+    ELITE_SHARD_SUCK_MULT: 1.5, // pickup radius vs a normal crystal
+    ELITE_SHARD_FLY_MULT: 0.6, // flight time vs a normal crystal
+    // Step 2 (claw chain, DESIGN-TABLE §5/§8): barrage auto-unlocks
+    // at Lv4 (Lv1-3 are pure claw); claw is a 120px melee arc, 90°
+    // per head, 0.8s/swing at Lv1-3, 0.65s from Lv4; Lv1-2 wave
+    // spawns run 20% less dense (interval x1.25, speed unchanged).
+    BARRAGE_UNLOCK_LEVEL: 4,
+    CLAW_RANGE: 120,
+    CLAW_ARC_HALF: Math.PI / 4, // 45° each side of the arc centre
+    CLAW_CD_LV1: 0.8,
+    CLAW_CD_LV4: 0.65,
+    EARLY_DENSITY_INTERVAL_MULT: 1.25,
     CRIT_BASE_CHANCE: 0.10,
     CRIT_BASE_MULT: 2.0,
     SPEED_BONUS_CAP: 0.60,
@@ -52953,10 +52974,21 @@
     },
   };
 
+  // Step 2: 人/妖區分 (DESIGN-TABLE §1.3/§5). 人族 = 村民/弩手/
+  // 雷靈根修士 (cold marker); 妖族 = 獵犬/疾風獸/石甲熊/火焰/
+  // 鐵甲精英 (warm marker). Markers only — no economy change here.
+  JB.FOLK = {
+    sanxiu: 'ren', nushou: 'ren', thunderElite: 'ren',
+    xiaoyao: 'yao', jifeng: 'yao', shixiong: 'yao',
+    flameElite: 'yao', ironElite: 'yao',
+  };
+  JB.FOLK_COLORS = { ren: '#7fb8ff', yao: '#ff9a3d' };
+
   // Devour traits from elites. Conservative v1 values:
   // 炎噬 burn = 12%/s of the hit for 2s; 鐵軀 = 15% damage reduction;
-  // 雷霆 chain = 25% on a body-projectile hit, jumps to 2 nearest
-  // enemies within 260px for 50% of the hit's raw damage (body only).
+  // 雷霆 chain = 25% on a body hit (projectile or claw — Step 2),
+  // jumps to 2 nearest enemies within 260px for 50% of the hit's
+  // raw damage (body only).
   JB.TRAITS = {
     yanshi: { id: 'yanshi', name: '炎噬', desc: '攻擊帶火焰拖尾，命中灼燒 2 秒', color: '#ff7a1a', slotClass: 'flame' },
     tiequ: { id: 'tiequ', name: '鐵軀', desc: '護甲光效，受傷 -15%', color: '#cfd8e3', slotClass: 'iron' },
@@ -53010,6 +53042,11 @@
           headFireLog: [],
           dualHeads: false,
           tripleHeads: false,
+          // Step 2: claw has its own per-head timers (barrage timers
+          // stay barrage-only, so the two attacks never steal a
+          // cooldown from each other).
+          clawTimers: [0.25, 0.44, 0.63],
+          clawLastFireAt: [-10, -10, -10],
         };
       },
 
@@ -53028,6 +53065,104 @@
         return [toWorld(r * 1.45, -r * 1.28), toWorld(r * 1.33, 0), toWorld(r * 1.45, r * 1.28)];
       },
 
+      // Step 2: the wolf ALWAYS claws (melee arc); the blood-moon
+      // barrage auto-unlocks at Lv4 (BARRAGE_UNLOCK_LEVEL) and
+      // coexists from then on — never a card draw, never a dead end.
+      basicAttack(player, dt, engine) {
+        this.clawAttack(player, dt, engine);
+        if (engine._barrageUnlocked()) this.barrageAttack(player, dt, engine);
+      },
+
+      // Claw chain (DESIGN-TABLE §5): Lv1-3 one 90° arc, 120px,
+      // 0.8s/swing; Lv4-5 double arc in the same 90°, 0.65s, blood-red
+      // marks + a moon-mark ring where it lands (visual only — the
+      // table's "1s sustained damage" is NOT implemented here, no DoT
+      // is added); Lv6-7 two heads cover 180° (one 90° arc each, own
+      // cooldowns, staggered); Lv8 three heads cover 270° + air wave;
+      // Lv9 keeps clawing while the shadow wolves give the ranged
+      // barrage (existing 35% mechanism). Damage is getPlayerDamage()
+      // per enemy hit — the same number one barrage shot deals.
+      // Traits apply exactly as on a body projectile hit (burn /
+      // thunder chain, never shadow wolves).
+      clawAttack(player, dt, engine) {
+        const cs = player.charState;
+        const headCount = player.level >= 8 ? 3 : (player.level >= 6 ? 2 : 1);
+        const cdBase = (player.level >= 4 ? JB.CONFIG.CLAW_CD_LV4 : JB.CONFIG.CLAW_CD_LV1)
+          * Math.pow(0.92, (player.stats && player.stats.atkCdStacks) || 0);
+        const colors = ['#f0ead8', '#c9a7ff', '#f5d061'];
+        const range = JB.CONFIG.CLAW_RANGE;
+        const half = JB.CONFIG.CLAW_ARC_HALF;
+        for (let head = 0; head < headCount; head++) {
+          cs.clawTimers[head] -= dt;
+          if (cs.clawTimers[head] > 0) continue;
+          // Heads stay staggered: never swing too close behind another.
+          if (headCount > 1) {
+            let sinceOther = Infinity;
+            for (let o = 0; o < headCount; o++) {
+              if (o !== head) sinceOther = Math.min(sinceOther, engine.time - cs.clawLastFireAt[o]);
+            }
+            const share = cdBase / headCount;
+            if (sinceOther < share * 0.65) {
+              cs.clawTimers[head] = share - sinceOther;
+              continue;
+            }
+          }
+          // Face the nearest prey within 200px; the arc is centred on
+          // the facing. No prey in range: hold and re-check soon.
+          const prey = engine.findNearestEnemy(player.x, player.y, 200);
+          if (!prey) { cs.clawTimers[head] = 0.08; continue; }
+          player.angle = Math.atan2(prey.y - player.y, prey.x - player.x);
+          // Arc centre for this head: heads splay across 90° x heads.
+          const centre = player.angle + (-headCount * Math.PI / 4 + (head + 0.5) * Math.PI / 2);
+          const near = engine.queryEnemiesInRadius(player.x, player.y, range);
+          const hits = [];
+          for (const e of near) {
+            let d = Math.atan2(e.y - player.y, e.x - player.x) - centre;
+            while (d > Math.PI) d -= Math.PI * 2;
+            while (d < -Math.PI) d += Math.PI * 2;
+            // 1e-9: an enemy exactly on the 45° edge must count —
+            // atan2 float error alone must not drop a boundary hit.
+            if (Math.abs(d) <= half + 1e-9) hits.push(e);
+          }
+          if (hits.length === 0) { cs.clawTimers[head] = 0.08; continue; }
+          cs.clawTimers[head] = cdBase;
+          cs.clawLastFireAt[head] = engine.time;
+          const color = player.level < 4 ? '#f0ead8'
+            : (player.level < 6 ? '#ff4757' : colors[head]);
+          engine.spawnSlash(player.x, player.y, centre, 75, color);
+          // Lv4-5: a second arc in the same 90° (one damage pass).
+          if (player.level >= 4 && player.level < 6) {
+            engine.spawnSlash(player.x, player.y, centre + 0.2, 95, color);
+          }
+          // Lv8: air wave with the triple arc.
+          if (player.level >= 8) engine.spawnRing(player.x, player.y, 130, color, 0.35);
+          const dmg = engine.getPlayerDamage();
+          for (const e of hits) {
+            engine.damageEnemy(e, dmg, {
+              source: 'claw',
+              traitFire: !!(player.traits && player.traits.includes('yanshi')),
+              traitThunder: !!(player.traits && player.traits.includes('leiting')),
+            });
+            // Lv4+: moon mark where the claw lands (visual only).
+            if (player.level >= 4) engine.spawnRing(e.x, e.y, 24, '#f5d061', 1.0);
+          }
+          if (!engine._clawFirstHitShown) {
+            engine._clawFirstHitShown = true;
+            engine.floatingTexts.push({
+              x: player.x, y: player.y - 66 * player.scale,
+              text: '爪擊！', color: '#f5d061', crit: true,
+              size: 22, life: 1.0, maxLife: 1.0,
+            });
+          }
+          engine.clawLog.push({
+            head, time: Math.round(engine.time * 100) / 100,
+            hits: hits.length, dmg: Math.round(dmg * 100) / 100,
+          });
+          if (engine.clawLog.length > 40) engine.clawLog.shift();
+          engine.audio.playBite();
+        }
+      },
+
       // Barrage: auto-lock nearest enemy; evolution adds projectiles.
       // Before Lv6 this is the original single-head attack, unchanged.
       // From Lv6 each head has its own cooldown, locks its own nearest
@@ -53035,7 +53170,7 @@
       // share a target only when there are not enough enemies), and
       // fires the full projectile count at full damage from its own
       // muzzle. Lv8 adds the third head the same way.
-      basicAttack(player, dt, engine) {
+      barrageAttack(player, dt, engine) {
         const cs = player.charState;
         const headCount = player.level >= 8 ? 3 : (player.level >= 6 ? 2 : 1);
         if (headCount === 2 && !cs.dualHeads) {
@@ -53091,7 +53226,10 @@
           if (head === (headCount === 3 ? 1 : 0) && Math.hypot(player.vx, player.vy) < 40) {
             player.angle = Math.atan2(target.y - player.y, target.x - player.x);
           }
-          const count = JB.LEVELS[player.level - 1].projectiles;
+          const baseCount = JB.LEVELS[player.level - 1].projectiles;
+          // Juice P1: for 5s after a real form change, the volley is
+          // doubled (same damage per shot — density only).
+          const count = engine.evolveBarrageTimer > 0 ? baseCount * 2 : baseCount;
           const dmg = engine.getPlayerDamage();
           const spread = 0.15;
           for (let i = 0; i < count; i++) {
@@ -53148,7 +53286,7 @@
   JB.AUDIO_LAYERS = {
     hitNormal: 0.08, bite: 0.10, devourNormal: 0.14, hitElite: 0.18,
     eliteSpawn: 0.22, devourElite: 0.26, transformLv8: 0.30,
-    transformLv9: 0.34, humanTransform: 0.42,
+    transformLv9: 0.34, humanTransform: 0.42, comboMilestone: 0.30,
   };
 
   class AudioManager {
@@ -53441,6 +53579,19 @@
       this._activeVoices += 1;
       src.onended = () => { this._activeVoices = Math.max(0, this._activeVoices - 1); };
       src.start(t);
+    }
+
+    // Juice P1: combo-milestone sting — same frame as the milestone
+    // banner + fullscreen flash in _finishDevour. x25 rings higher
+    // than x10; visual/audio only, no reward.
+    playComboMilestone(combo) {
+      const peak = JB.AUDIO_LAYERS.comboMilestone;
+      if (!this._gate('comboMilestone', 0.5, peak)) return;
+      const t = this.ctx.currentTime;
+      const base = combo >= 25 ? 659.25 : 523.25;
+      this._tone(base, 0.16, 'triangle', peak, t, this.sfxGain);
+      this._tone(base * 1.5, 0.24, 'sine', peak * 0.85, t + 0.07, this.sfxGain);
+      this._tone(base * 2, 0.3, 'triangle', peak * 0.6, t + 0.14, this.sfxGain);
     }
 
     // Transform roar, same step as banner/shake/ring in _levelUp.
@@ -54764,6 +54915,22 @@
           ctx.strokeStyle = accent; ctx.stroke();
         }
         ctx.restore();
+        // Step 2: 人/妖 marker — small cold/warm diamond above the
+        // head (ren #7fb8ff, yao #ff9a3d). Elites sit higher, above
+        // their name + HP bar; everyone else clears name/HP bar too.
+        const folk = JB.FOLK[e.typeId];
+        if (folk) {
+          const my = e.y - e.radius - (e.elite ? 48 : 30);
+          ctx.save();
+          ctx.translate(e.x, my);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = JB.FOLK_COLORS[folk];
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = 1;
+          ctx.fillRect(-3.5, -3.5, 7, 7);
+          ctx.strokeRect(-3.5, -3.5, 7, 7);
+          ctx.restore();
+        }
         if (e.burnTimer > 0) {
           ctx.fillStyle = 'rgba(255,140,30,0.9)';
           for (let k = 0; k < 3; k++) {
@@ -57480,6 +57647,31 @@
       if (engine.player.bloodBoilTimer > 0) {
         ctx.drawImage(this._fullscreenOverlay(w, h, 'bloodBoil'), 0, 0, w, h);
       }
+      // Juice P1: combo milestone — fullscreen short flash + big text.
+      // Text sits high (h*0.22) so it never covers the centre fight;
+      // the flash is a red edge wash, centre stays readable. Gone
+      // within 0.9s (COMBO_MILESTONE_DURATION), same frame as the sting.
+      if (engine.comboMilestone && engine.comboMilestone.timer > 0) {
+        const m = engine.comboMilestone;
+        const k = Math.min(1, m.timer / m.max); // 1 -> 0 over the banner
+        const fade = k < 0.35 ? k / 0.35 : 1; // fade out in the last ~0.3s
+        ctx.save();
+        const fg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3,
+          w / 2, h / 2, Math.max(w, h) * 0.72);
+        fg.addColorStop(0, 'rgba(201, 42, 42, 0)');
+        fg.addColorStop(1, 'rgba(201, 42, 42,' + (0.34 * fade) + ')');
+        ctx.fillStyle = fg;
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalAlpha = fade;
+        ctx.textAlign = 'center';
+        ctx.font = '900 ' + Math.min(54, Math.max(34, w * 0.085)) + 'px "Noto Serif TC", serif';
+        ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.shadowColor = 'rgba(201, 42, 42, 0.9)'; ctx.shadowBlur = 26;
+        ctx.strokeText(m.text, w / 2, h * 0.22);
+        ctx.fillStyle = '#f5d061';
+        ctx.fillText(m.text, w / 2, h * 0.22);
+        ctx.restore();
+      }
       if (engine.transformBannerTimer > 0) {
         const t = engine.transformBannerTimer;
         ctx.save();
@@ -57562,7 +57754,7 @@
       }
       if (engine.state === 'playing' && engine.time < 14) {
         const msg = engine.time < 7
-          ? (engine.isTouch ? '拖動移動 · 自動攻擊' : 'WASD / 方向鍵移動 · 彈幕自動攻擊')
+          ? (engine.isTouch ? '拖動移動 · 靠近敵人自動爪擊' : 'WASD / 方向鍵移動 · 靠近敵人自動爪擊')
           : '走近血肉晶核吞噬 · 食得越多，狼越大';
         ctx.save();
         ctx.textAlign = 'center';
@@ -57801,10 +57993,16 @@
       this.shadowWolves = []; // Lv9 群狼妖 shadow wolves, hard cap 6
       this.shadowSpawnTimer = 0; // seconds to next shadow wolf (sim time)
       this.shadowFireLog = [];
+      this.clawLog = []; // Step 2: claw swings {head, time, hits, dmg}
+      this._clawFirstHitShown = false; // Step 2: one-off '爪擊！' float
       this.thunderChainLog = [];
       this.packBattleTime = 0; // seconds of Lv9 pack battle fought
       this.packActive = false;
       this.humanFlashTimer = 0; // Lv10 full-screen light effect
+      // Juice P1: evolution barrage x2 window (sim seconds left) and
+      // the live combo-milestone banner {text, timer, max} | null.
+      this.evolveBarrageTimer = 0;
+      this.comboMilestone = null;
       // Manga transitions: no timer/flag survives a restart. The opening
       // "already played" flag lives outside resetRun on purpose.
       this.comic = null;
@@ -57944,6 +58142,11 @@
         if (this.state === 'playing' && this.ui.onHudUpdate) this.ui.onHudUpdate(this);
       } else if (this.state === 'paused' || this.state === 'levelup' || this.state === 'trait' || this.state === 'defeat' || this.state === 'victory') {
         if (this.transformBannerTimer > 0) this.transformBannerTimer = Math.max(0, this.transformBannerTimer - rawDt);
+        // Juice P1: let a milestone banner finish behind a modal too.
+        if (this.comboMilestone) {
+          this.comboMilestone.timer -= rawDt;
+          if (this.comboMilestone.timer <= 0) this.comboMilestone = null;
+        }
         // Let the victory ring/particles finish over the frozen scene.
         if (this.state === 'victory') this._updateParticles(rawDt);
         this.renderer.render(this);
@@ -57954,6 +58157,14 @@
 
     _update(rawDt) {
       if (this.transformBannerTimer > 0) this.transformBannerTimer = Math.max(0, this.transformBannerTimer - rawDt);
+      // Juice P1: evolution barrage window + milestone banner tick in
+      // sim time (they also tick during the transform freeze above,
+      // since the banner/flash must play out over the frozen scene).
+      if (this.evolveBarrageTimer > 0) this.evolveBarrageTimer = Math.max(0, this.evolveBarrageTimer - rawDt);
+      if (this.comboMilestone) {
+        this.comboMilestone.timer -= rawDt;
+        if (this.comboMilestone.timer <= 0) this.comboMilestone = null;
+      }
       if (this.shakeTimer > 0) {
         this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
         this.shakeOffset.x = (Math.random() - 0.5) * 2 * this.shakeAmp;
@@ -58009,6 +58220,11 @@
       this._updateCorpses(dt);
       this._updateParticles(dt);
       this._updateCamera(rawDt);
+    }
+
+    // Step 2: barrage is level-gated, never card-gated.
+    _barrageUnlocked() {
+      return this.player.level >= JB.CONFIG.BARRAGE_UNLOCK_LEVEL;
     }
 
     getPlayerSpeed() {
@@ -58178,7 +58394,10 @@
       const packPressure = this.packActive && this.player.level === 9;
       this.spawnTimer -= dt * this.debug.spawnMult;
       if (this.spawnTimer <= 0) {
-        this.spawnTimer = wave.interval * (packPressure ? JB.CONFIG.PACK_SPAWN_INTERVAL_MULT : 1);
+        // Step 2: Lv1-2 spawns run 20% less dense (interval x1.25);
+        // speed, batch size and pools are untouched.
+        const earlyMult = this.player.level <= 2 ? JB.CONFIG.EARLY_DENSITY_INTERVAL_MULT : 1;
+        this.spawnTimer = wave.interval * (packPressure ? JB.CONFIG.PACK_SPAWN_INTERVAL_MULT : 1) * earlyMult;
         if (this.enemies.length < JB.CONFIG.MAX_ENEMIES) {
           const count = Math.min(wave.batch + (packPressure ? 2 : 0), JB.CONFIG.MAX_ENEMIES - this.enemies.length);
           for (let i = 0; i < count; i++) {
@@ -58489,10 +58708,12 @@
         sw.angle = Math.atan2(target.y - sw.y, target.x - sw.x);
         // 3 projectiles per volley, each 35% of the player's base
         // per-projectile damage (getPlayerDamage includes upgrades).
+        // Juice P1: same x2 density window as the body barrage.
+        const volley = this.evolveBarrageTimer > 0 ? 6 : 3;
         const dmg = this.getPlayerDamage() * 0.35;
         const atkAngle = Math.atan2(target.y - sw.y, target.x - sw.x);
-        for (let i = 0; i < 3; i++) {
-          const a = atkAngle + (i - 1) * 0.15;
+        for (let i = 0; i < volley; i++) {
+          const a = atkAngle + (i - (volley - 1) / 2) * 0.15;
           this.spawnPlayerProjectile({
             x: sw.x + Math.cos(atkAngle) * 24,
             y: sw.y + Math.sin(atkAngle) * 24,
@@ -58594,6 +58815,28 @@
       }
     }
 
+    // Juice P1: one blood-meat crystal at (x, y). `shard` marks an
+    // elite-burst splinter: smaller, and sucked in faster (bigger
+    // pickup radius + shorter flight in _updateCorpses).
+    _pushCorpse(x, y, radius, xp, trait, shard) {
+      if (this.corpses.length >= JB.CONFIG.MAX_CORPSES) this.corpses.shift();
+      // Blood-meat crystal appears at the corpse spot and stays there
+      // (12s) until the wolf comes close enough to devour it.
+      this.corpses.push({
+        x, y,
+        radius,
+        xp,
+        life: JB.CONFIG.CORPSE_LIFETIME,
+        age: 0,
+        seed: Math.random() * Math.PI * 2,
+        trait: trait || null,
+        shard: !!shard,
+        flying: false, flyT: 0, flyDur: JB.CONFIG.DEVOUR_FLY_TIME,
+        fromX: x, fromY: y, ctrlX: x, ctrlY: y,
+        flyAngle: 0, trail: [],
+      });
+    }
+
     _killEnemy(enemy, idx) {
       this.enemies.splice(idx, 1);
       this.spawnParticles(enemy.x, enemy.y, enemy.color, 10, 150, 0.42);
@@ -58612,21 +58855,27 @@
       // P8: total yield scaled by XP_MULT to lengthen the run (thresholds locked).
       const xpGain = enemy.xp * JB.CONFIG.XP_MULT;
       this._gainXp(xpGain * 0.5);
-      if (this.corpses.length >= JB.CONFIG.MAX_CORPSES) this.corpses.shift();
-      // Blood-meat crystal appears at the corpse spot and stays there
-      // (12s) until the wolf comes close enough to devour it.
-      this.corpses.push({
-        x: enemy.x, y: enemy.y,
-        radius: Math.max(13, enemy.radius),
-        xp: xpGain * 0.5,
-        life: JB.CONFIG.CORPSE_LIFETIME,
-        age: 0,
-        seed: Math.random() * Math.PI * 2,
-        trait: enemy.trait || null,
-        flying: false, flyT: 0, flyDur: JB.CONFIG.DEVOUR_FLY_TIME,
-        fromX: enemy.x, fromY: enemy.y, ctrlX: enemy.x, ctrlY: enemy.y,
-        flyAngle: 0, trail: [],
-      });
+      const crystalXp = xpGain * 0.5;
+      if (enemy.elite && enemy.trait) {
+        // Juice P1: elite妖力晶核 bursts into 8-12 small shards
+        // scattered ~200px; the sum is exactly crystalXp (last shard
+        // takes the remainder). The trait crystal stays one big
+        // independent crystal — its妖力 is all in the shards, so it
+        // carries xp 0 and only grants the trait on swallow.
+        this._pushCorpse(enemy.x, enemy.y, Math.max(13, enemy.radius), 0, enemy.trait, false);
+        const n = JB.CONFIG.ELITE_SHARD_MIN + Math.floor(Math.random()
+          * (JB.CONFIG.ELITE_SHARD_MAX - JB.CONFIG.ELITE_SHARD_MIN + 1));
+        const each = crystalXp / n;
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 40 + Math.random() * (JB.CONFIG.ELITE_SHARD_RADIUS - 40);
+          const xp = i === n - 1 ? crystalXp - each * (n - 1) : each;
+          this._pushCorpse(enemy.x + Math.cos(a) * r, enemy.y + Math.sin(a) * r,
+            Math.max(8, enemy.radius * 0.55), xp, null, true);
+        }
+      } else {
+        this._pushCorpse(enemy.x, enemy.y, Math.max(13, enemy.radius), crystalXp, enemy.trait || null, false);
+      }
     }
 
     _updateCorpses(dt) {
@@ -58665,7 +58914,10 @@
         if (c.life <= 0) { this.corpses.splice(i, 1); continue; }
         const dist = Math.hypot(p.x - c.x, p.y - c.y);
         // Sit visibly at the corpse spot briefly before suction starts.
-        if (c.age > 0.35 && dist <= devourR) {
+        // Juice P1: elite shards suck in from further away and fly
+        // faster than a normal crystal (sweep-gold feel).
+        const suckR = c.shard ? devourR * JB.CONFIG.ELITE_SHARD_SUCK_MULT : devourR;
+        if (c.age > 0.35 && dist <= suckR) {
           c.flying = true;
           c.flyT = 0;
           c.trail = [{ x: c.x, y: c.y }];
@@ -58673,6 +58925,7 @@
           // P8: speed picks also speed the crystal flight (up to -35%).
           c.flyDur = Math.max(0.2, Math.min(0.52, JB.CONFIG.DEVOUR_FLY_TIME + dist / 900)
             * (1 - Math.min(0.35, (p.stats.speedPct || 0) * 0.45)));
+          if (c.shard) c.flyDur = Math.max(0.12, c.flyDur * JB.CONFIG.ELITE_SHARD_FLY_MULT);
           // Arc control point: midpoint lifted sideways/up for a curved path.
           const mx = (c.x + p.x) / 2, my = (c.y + p.y) / 2;
           const dx = p.x - c.x, dy = p.y - c.y;
@@ -58713,18 +58966,20 @@
 
       // HUD slim: +妖力 floats merge — at most one per 0.5s of game time.
       // A devour inside the window adds to the live float and refreshes it
-      // instead of stacking another line over the wolf.
+      // instead of stacking another line over the wolf. Juice P1: the
+      // elite trait crystal carries xp 0 (its妖力 is in the shards),
+      // so it shows no '+0 妖力' float.
       const xpFmt = (v) => (v % 1 === 0 ? String(v) : v.toFixed(1));
       let mergedXp = null;
       for (let fi = 0; fi < this.floatingTexts.length; fi++) {
         const fft = this.floatingTexts[fi];
         if (fft.xpText && (this.time - (fft.xpBorn || 0)) < 0.5) { mergedXp = fft; break; }
       }
-      if (mergedXp) {
+      if (c.xp > 0 && mergedXp) {
         mergedXp.xpAmount = (mergedXp.xpAmount || 0) + c.xp;
         mergedXp.text = '+' + xpFmt(Math.round(mergedXp.xpAmount * 10) / 10) + ' 妖力';
         mergedXp.life = mergedXp.maxLife;
-      } else {
+      } else if (c.xp > 0) {
         this.floatingTexts.push({
           x: p.x + (Math.random() - 0.5) * 22,
           y: p.y - 34 * p.scale - (p.combo % 3) * 13,
@@ -58747,6 +59002,17 @@
         this.spawnRing(p.x, p.y, 110 * p.scale, '#ff2a2a', 0.55);
         this.spawnDevourParticles(p.x, p.y, '#ff3b30', 16, 170, 0.45,
           JB.CONFIG.DEVOUR_FX_TIER_PARTICLES.boil);
+      }
+      // Juice P1: combo milestones x10 / x25 — big text + fullscreen
+      // flash + sting, all on this same frame. Visual/audio only:
+      // no damage, heal or妖力 reward is added anywhere here.
+      if (JB.CONFIG.COMBO_MILESTONES.indexOf(p.combo) !== -1) {
+        this.comboMilestone = {
+          text: '連食 x' + p.combo,
+          timer: JB.CONFIG.COMBO_MILESTONE_DURATION,
+          max: JB.CONFIG.COMBO_MILESTONE_DURATION,
+        };
+        this.audio.playComboMilestone(p.combo);
       }
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * JB.CONFIG.DEVOUR_HEAL_PCT);
       // Tiered finish burst, all charged to the per-frame devour budget
@@ -58865,6 +59131,7 @@
 
     _levelUp() {
       const p = this.player;
+      const oldForm = p.formIndex;
       p.level += 1;
       const lvData = JB.LEVELS[p.level - 1];
       const oldMax = p.maxHp;
@@ -58874,6 +59141,10 @@
       p.scale = Math.min(JB.CONFIG.MAX_PLAYER_SCALE,
         p.baseScale + Math.min(JB.CONFIG.DEVOUR_GROWTH_CAP, p.devourCount * JB.CONFIG.DEVOUR_GROWTH_PER));
       p.formIndex = lvData.formIndex;
+      // Juice P1: a real form change (Lv4/6/8/9/10) doubles barrage
+      // density for 5s, inside the existing flash/silhouette window.
+      // Same-form transforms (Lv2/3/5/7) do not start the window.
+      if (lvData.formIndex !== oldForm) this.evolveBarrageTimer = JB.CONFIG.EVOLVE_BARRAGE_WINDOW;
       this.evolveLog.push({ level: p.level, time: this.time, banner: lvData.banner || null });
 
       // 0.25s freeze + light shake + short banner on transform levels;
@@ -59142,6 +59413,19 @@
         devourFxThisFrame: this._devourFxThisFrame,
         enemies: this.enemies.length, corpses: this.corpses.length,
         projectiles: JB.LEVELS[p.level - 1].projectiles,
+        // Juice P1 acceptance hooks: live barrage density, evolution
+        // window left, milestone banner, and the total妖力 sitting in
+        // un-devoured crystals (elite-burst total must stay exact).
+        // Step 2: barrage reads 0 before the Lv4 unlock.
+        effectiveProjectiles: this._barrageUnlocked()
+          ? JB.LEVELS[p.level - 1].projectiles * (this.evolveBarrageTimer > 0 ? 2 : 1) : 0,
+        barrageUnlocked: this._barrageUnlocked(),
+        clawLog: this.clawLog.slice(),
+        evolveBarrageTimer: Math.round(this.evolveBarrageTimer * 10) / 10,
+        comboMilestone: this.comboMilestone ? this.comboMilestone.text : null,
+        comboMilestoneTimer: this.comboMilestone ? Math.round(this.comboMilestone.timer * 100) / 100 : 0,
+        corpsesXp: Math.round(this.corpses.reduce((s, c) => s + c.xp, 0) * 100) / 100,
+        eliteShards: this.corpses.filter((c) => c.shard).length,
         atkCd: Math.round(0.38 * Math.pow(0.92, p.stats.atkCdStacks || 0) * 1000) / 1000,
         devourRadius: Math.round(this.getDevourRadius()),
         scale: Math.round(p.scale * 100) / 100,
