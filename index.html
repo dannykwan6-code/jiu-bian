@@ -59,6 +59,7 @@
   .trait-slot.filled{color:#fff;}
   .trait-slot.flame{border-color:#ff7a1a;color:#ffb37a;box-shadow:0 0 10px rgba(255,122,26,.45);}
   .trait-slot.iron{border-color:#cfd8e3;color:#e8eef6;box-shadow:0 0 10px rgba(190,205,225,.4);}
+  .trait-slot.thunder{border-color:#b26bff;color:#d3b3ff;box-shadow:0 0 10px rgba(178,107,255,.45);}
   .hud-combo{font-size:20px;color:var(--blood-bright);font-weight:900;text-shadow:0 0 10px rgba(255,71,87,.7);
     height:26px;line-height:26px;white-space:nowrap;overflow:hidden;}
   #hudPack{height:38px;line-height:19px;white-space:pre-line;margin-bottom:0;}
@@ -41917,13 +41918,21 @@
       speed: 46, radius: 20, color: '#4a5058', accent: '#cfd8e3', ai: 'melee',
       elite: 'iron', trait: 'tiequ',
     },
+    thunderElite: {
+      id: 'thunderElite', name: '雷靈根築基修士', hp: 180, dmg: 10, xp: 20,
+      speed: 58, radius: 18, color: '#2a1a4a', accent: '#b26bff', ai: 'melee',
+      elite: 'thunder', trait: 'leiting',
+    },
   };
 
   // Devour traits from elites. Conservative v1 values:
-  // 炎噬 burn = 12%/s of the hit for 2s; 鐵軀 = 15% damage reduction.
+  // 炎噬 burn = 12%/s of the hit for 2s; 鐵軀 = 15% damage reduction;
+  // 雷霆 chain = 25% on a body-projectile hit, jumps to 2 nearest
+  // enemies within 260px for 50% of the hit's raw damage (body only).
   JB.TRAITS = {
     yanshi: { id: 'yanshi', name: '炎噬', desc: '攻擊帶火焰拖尾，命中灼燒 2 秒', color: '#ff7a1a', slotClass: 'flame' },
     tiequ: { id: 'tiequ', name: '鐵軀', desc: '護甲光效，受傷 -15%', color: '#cfd8e3', slotClass: 'iron' },
+    leiting: { id: 'leiting', name: '雷霆', desc: '普攻 25% 連鎖電擊 2 敵，各受 50% 傷害', color: '#b26bff', slotClass: 'thunder' },
   };
 
   // P8: 90s+ spawns denser (batch 3->4, interval 0.68->0.60) and a 150s+
@@ -42066,9 +42075,11 @@
               vx: Math.cos(a) * 580, vy: Math.sin(a) * 580,
               radius: 9, dmg, pierce: 1, life: 0.95,
               // 炎噬 trait: main-body attacks burn; shadow wolves unchanged.
+              // 雷霆 trait: same rule — body projectiles only, never shadow wolves.
               color: (player.traits && player.traits.includes('yanshi'))
                 ? '#ff7a1a' : (player.level >= 4 ? '#ff4757' : '#f0b865'),
               traitFire: !!(player.traits && player.traits.includes('yanshi')),
+              traitThunder: !!(player.traits && player.traits.includes('leiting')),
               kind: 'clawWave',
               headIndex: head,
             });
@@ -42354,6 +42365,9 @@
       if (trait === 'tiequ') {
         this._tone(392, 0.34, 'square', 0.08, t + 0.05, this.sfxGain, 262, 1600);
         this._tone(587, 0.28, 'triangle', 0.06, t + 0.14, this.sfxGain, 392);
+      } else if (trait === 'leiting') {
+        this._tone(880, 0.3, 'sawtooth', 0.07, t + 0.05, this.sfxGain, 1200, 3200);
+        this._tone(1318, 0.24, 'triangle', 0.05, t + 0.12, this.sfxGain, 1800);
       } else {
         this._tone(440, 0.34, 'sawtooth', 0.08, t + 0.05, this.sfxGain, 880, 2200);
         this._tone(659, 0.28, 'triangle', 0.06, t + 0.14, this.sfxGain, 988);
@@ -43288,6 +43302,14 @@
             [0, 'rgba(205,216,227,0.34)'], [1, 'rgba(205,216,227,0)']]);
           const ar = e.radius * 2.1;
           ctx.drawImage(auraSpr, -ar, -ar, ar * 2, ar * 2);
+        } else if (e.elite === 'thunder') {
+          // Violet storm aura + crackling flicker (not a scaled mob).
+          const flick = 1 + Math.sin(engine.time * 17 + e.id) * 0.15;
+          const auraSpr = this._glowSprite('eliteThunderAura', [
+            [0, 'rgba(178,107,255,0.5)'], [0.55, 'rgba(120,60,220,0.26)'],
+            [1, 'rgba(120,60,220,0)']]);
+          const ar = e.radius * 2.4 * flick;
+          ctx.drawImage(auraSpr, -ar, -ar, ar * 2, ar * 2);
         }
         ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
         ctx.beginPath();
@@ -43449,6 +43471,36 @@
           ctx.fillRect(e.radius * 0.28 - 3, -e.radius * 0.42 - 3, e.radius * 0.5 + 6, 10);
           ctx.fillStyle = flash ? '#fff' : '#ff4757';
           ctx.fillRect(e.radius * 0.28, -e.radius * 0.42, e.radius * 0.5, 4);
+        } else if (e.elite === 'thunder') {
+          // Thunder-root Foundation cultivator: dark violet robe,
+          // topknot, violet eyes, lightning bolt in hand.
+          ctx.fillStyle = body; ctx.strokeStyle = accent; ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(e.radius * 1.05, 0);
+          ctx.lineTo(-e.radius * 0.35, -e.radius * 1.05);
+          ctx.lineTo(-e.radius * 1.05, -e.radius * 0.4);
+          ctx.lineTo(-e.radius * 0.85, e.radius * 0.8);
+          ctx.lineTo(e.radius * 0.3, e.radius * 0.9);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          // Head + topknot.
+          ctx.fillStyle = flash ? '#fff' : '#e8dcc8';
+          ctx.beginPath(); ctx.arc(e.radius * 0.42, 0, e.radius * 0.44, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = flash ? '#fff' : '#1a1026';
+          ctx.beginPath(); ctx.arc(e.radius * 0.42, -e.radius * 0.42, e.radius * 0.2, 0, Math.PI * 2); ctx.fill();
+          // Violet eyes.
+          ctx.fillStyle = flash ? '#fff' : '#d3b3ff';
+          ctx.beginPath();
+          ctx.arc(e.radius * 0.55, -e.radius * 0.16, 2.8, 0, Math.PI * 2);
+          ctx.arc(e.radius * 0.55, e.radius * 0.16, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          // Lightning bolt: jagged polyline from hand upward.
+          ctx.strokeStyle = flash ? '#fff' : '#e6ccff'; ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(e.radius * 0.95, -e.radius * 0.2);
+          ctx.lineTo(e.radius * 1.25, -e.radius * 0.55);
+          ctx.lineTo(e.radius * 1.05, -e.radius * 0.85);
+          ctx.lineTo(e.radius * 1.45, -e.radius * 1.25);
+          ctx.stroke();
         } else if (e.typeId === 'nushou') {
           // Crossbowman: pointed teal hood, cloak wedge, crossbow bar.
           ctx.fillStyle = body; ctx.strokeStyle = accent; ctx.lineWidth = 2;
@@ -43637,11 +43689,11 @@
           ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
           const label = '◆ ' + e.name;
           ctx.strokeText(label, e.x, by - 4);
-          ctx.fillStyle = e.elite === 'flame' ? '#ffb37a' : '#e8eef6';
+          ctx.fillStyle = e.accent;
           ctx.fillText(label, e.x, by - 4);
           ctx.fillStyle = 'rgba(0,0,0,0.65)';
           ctx.fillRect(e.x - bw / 2, by, bw, 7);
-          ctx.fillStyle = e.elite === 'flame' ? '#ff7a1a' : '#cfd8e3';
+          ctx.fillStyle = e.accent;
           ctx.fillRect(e.x - bw / 2, by, bw * Math.max(0, e.hp / e.maxHp), 7);
           ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
           ctx.strokeRect(e.x - bw / 2, by, bw, 7);
@@ -46656,6 +46708,7 @@
       this.shadowWolves = []; // Lv9 群狼妖 shadow wolves, hard cap 6
       this.shadowSpawnTimer = 0; // seconds to next shadow wolf (sim time)
       this.shadowFireLog = [];
+      this.thunderChainLog = [];
       this.packBattleTime = 0; // seconds of Lv9 pack battle fought
       this.packActive = false;
       this.humanFlashTimer = 0; // Lv10 full-screen light effect
@@ -47078,7 +47131,7 @@
     }
 
     _spawnElite() {
-      const typeId = this.eliteCount % 2 === 0 ? 'flameElite' : 'ironElite';
+      const typeId = ['flameElite', 'ironElite', 'thunderElite'][this.eliteCount % 3];
       this.eliteCount += 1;
       const ang = Math.random() * Math.PI * 2;
       const dist = 430;
@@ -47169,6 +47222,14 @@
           if (e.trailTimer <= 0) {
             e.trailTimer = 0.05;
             this.spawnParticles(e.x, e.y, Math.random() < 0.5 ? '#ff7a1a' : '#e85d04', 2, 30, 0.45);
+          }
+        }
+        if (e.elite === 'thunder' && this._trailParticlesThisFrame &&
+            this.particles.length < 420) {
+          e.trailTimer -= dt;
+          if (e.trailTimer <= 0) {
+            e.trailTimer = 0.08;
+            this.spawnParticles(e.x, e.y, Math.random() < 0.5 ? '#b26bff' : '#d3b3ff', 2, 30, 0.4);
           }
         }
         if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
@@ -47384,6 +47445,11 @@
         enemy.burnTimer = 2;
         enemy.burnDps = Math.max(enemy.burnDps || 0, dmg * 0.12);
       }
+      // 雷霆: 25% on a body-projectile hit; chained hits (chain:true)
+      // never re-trigger, so no recursion. rawDmg is pre-crit damage.
+      if (opts && opts.traitThunder && !opts.chain && Math.random() < 0.25) {
+        this._chainLightning(enemy, rawDmg * 0.5);
+      }
       enemy.flashTimer = 0.09;
       if (enemy.ai === 'ranged' || enemy.ai === 'dasher' || enemy.ai === 'heavy') {
         enemy.hitSlowTimer = 0.12;
@@ -47401,6 +47467,37 @@
       if (enemy.hp <= 0) {
         const idx = this.enemies.indexOf(enemy);
         if (idx !== -1) this._killEnemy(enemy, idx);
+      }
+    }
+
+    // 雷霆 chain: from the struck enemy, jump to the 2 nearest other
+    // living enemies within 260px, each taking 50% of the triggering
+    // hit's raw damage. Snapshot the targets first so a kill mid-chain
+    // cannot shift the list. Chained hits roll their own crit inside
+    // damageEnemy, so measured chain damage can read slightly above
+    // 50% on crits — verify, then decide on crit suppression.
+    _chainLightning(fromEnemy, dmg) {
+      const targets = [];
+      for (const e of this.enemies) {
+        if (e === fromEnemy || e.hp <= 0) continue;
+        const d = Math.hypot(e.x - fromEnemy.x, e.y - fromEnemy.y);
+        if (d <= 260) targets.push({ e, d });
+      }
+      targets.sort((a, b) => a.d - b.d);
+      for (const t of targets.slice(0, 2)) {
+        // Jagged bolt: midpoint offsets make the arc read as lightning.
+        const mx = (fromEnemy.x + t.e.x) / 2 + (Math.random() - 0.5) * 30;
+        const my = (fromEnemy.y + t.e.y) / 2 + (Math.random() - 0.5) * 30;
+        this.spawnParticles(mx, my, '#b26bff', 6, 160, 0.35);
+        this.spawnParticles(t.e.x, t.e.y, '#d3b3ff', 4, 120, 0.3);
+        this.spawnRing(t.e.x, t.e.y, 26, '#b26bff', 0.3);
+        this.thunderChainLog.push({
+          time: Math.round(this.time * 100) / 100,
+          fromId: fromEnemy.id, targetId: t.e.id,
+          dmg: Math.round(dmg * 100) / 100,
+        });
+        if (this.thunderChainLog.length > 60) this.thunderChainLog.shift();
+        this.damageEnemy(t.e, dmg, { source: 'chain', chain: true });
       }
     }
 
@@ -47773,6 +47870,7 @@
         if (this._trailParticlesThisFrame && this.particles.length < 420) {
           this.spawnParticles(pr.x, pr.y, pr.color, 1, 12, 0.18);
           if (pr.traitFire) this.spawnParticles(pr.x, pr.y, '#ffb37a', 2, 34, 0.3);
+          if (pr.traitThunder) this.spawnParticles(pr.x, pr.y, '#b26bff', 2, 34, 0.3);
         }
         if (!pr.hitSet) pr.hitSet = new Set();
         const near = this.queryEnemiesInRadius(pr.x, pr.y, pr.radius + 20);
@@ -47781,7 +47879,7 @@
           const hdx = e.x - pr.x, hdy = e.y - pr.y, hrr = pr.radius + e.radius;
           if (hdx * hdx + hdy * hdy <= hrr * hrr) {
             pr.hitSet.add(e.id);
-            this.damageEnemy(e, pr.dmg, { source: 'proj', traitFire: !!pr.traitFire });
+            this.damageEnemy(e, pr.dmg, { source: 'proj', traitFire: !!pr.traitFire, traitThunder: !!pr.traitThunder });
             pr.pierce -= 1;
             if (pr.pierce <= 0) break;
           }
@@ -47970,6 +48068,7 @@
         growthNode: JB.growthNode(p.level, p.xp),
         shadowWolves: this.shadowWolves.length,
         shadowFireLog: this.shadowFireLog.slice(),
+        thunderChainLog: this.thunderChainLog.slice(),
         packBattleTime: Math.round(this.packBattleTime * 10) / 10,
         victoryCountdown: Math.round(Math.max(0, 30 - this.packBattleTime) * 10) / 10,
         testSpeed: this.testSpeed,
