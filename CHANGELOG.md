@@ -1,5 +1,14 @@
 # Changelog
 
+## Lv4–Lv5 噬月血狼逐幀 — 2026-12-10
+
+Lv4–Lv5 由程序化 rig 換成 Manus 逐幀 sprite（idle 6／run 8／attack 8），同 Lv6–Lv8（PR #22）同一管線、同一質素標準。鎖定值不變：Lv9 1020、Lv10 1280＋群狼存活 30 秒、影狼上限 6、每發 35%、炎噬影狼唔食、鐵軀受傷 -15%；唔改任何玩法數值／平衡／門檻，唔掂 Lv6／Lv8／Lv9／Lv10 frames，唔換美術基準。
+
+- 來源：Manus 通宵產出（2026-12-09，task jdkJbvEMM2Cmw5Q1azJ01K）血狼 idle／run／attack sheets，白底；逐幀目視驗收——血紅眼、暗紅毛、月牙印、兇狠畫風，跟已收貨 Lv1 基準同九宮格形態基準一致，唔係卡通圓潤漂移。白底 flood-fill＋alpha matting＋去白暈，最大連通域取主體，四角 alpha=0。
+- 對齊：各 sheet 中位 trim 闊度正規化至 820px（idle ×1.0567、run ×1.0663、attack ×1.1126；sheet 內單一縮放唔拉伸），中心 x 511–512、腳底基線 y=940 全幀一致。獨立 PNG 1024×1024＋sprite sheet 本地 `assets/lv45-sprite/`（binary 未能經 push 工具入 repo）；遊戲內嵌 448×448 WebP，總 460,904 bytes。
+- 播放：真實時間計（performance.now），F1–F4 唔加速動畫；攻擊一次 0.56 秒節流；奔跑用 Lv8 非均勻節奏 [140, 80, 70, 90, 140, 80, 70, 90] ms（760ms cycle）。Lv5 加程序化氣變 overlay（玉綠氣流＋月弧），唔使新圖，絕對唔生影狼。回退：frames → 單張 idle 幀（?lv45frames=0）→ 程序化 rig（?lv45asset=0）。
+- 驗證：headless verify（見 `workspace/jiu-bian-lv45-asset/verify/`）——Lv4／Lv5 到達、單頭、影狼 0、frames ready 6/8/8、idle／run／attack 循環、接觸幀 dwell、F4 節流、Lv6／Lv8 完整、數值同 main 一致、兩種回退、console 無真 error；loop 播放 gait QA 影片＋截圖。真機手感待用戶視覺驗收先 merge。
+
 ## P8 平衡 — 2026-12-09
 
 目標：企定必死、走位先活、三選一真取捨、局長拉向 3–4 分鐘。鎖定值不變：Lv9 1020、Lv10 1280＋群狼存活 30 秒、影狼上限 6、每發 35%、炎噬影狼唔食、鐵軀受傷 -15%；唔換美術基準。舊況（12 局自動試玩）：全勝約 2 分 15 秒、最低 HP 89–100%、淨揀邊樣都輕鬆、半徑疊 8 次約 513px 近全屏、升級回 25% 洗底。
