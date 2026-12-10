@@ -14,4 +14,4 @@
 
 ## 整合方式
 
-GitHub push 工具只支援 UTF-8 文字檔，binary 原檔／透明 PNG 未能經工具入 repo（原檔保留本地 `assets/`）。遊戲內用 448×448 WebP（每幀約 19–23KB，總 460,904 bytes）base64 內嵌 `index.html`（`JB.LV45_FRAMES`，`totalBytes=460904`）；播放真實時間計（idle 約 6fps ping-pong、run 非均勻 [140,80,70,90,140,80,70,90]ms、attack 一次 0.56 秒節流），逐幀失敗回退程序化 rig，`?lv45frames=0` 單張 idle 幀、`?lv45asset=0` 程序版。Contact sheet（22 幀深色底）本地 `workspace/jiu-bian-lv45-asset/contact-sheet-45.png`。切圖腳本 `workspace/jiu-bian-lv45-asset/cut45.py`，整合腳本 `integrate.py`，驗證腳本 `verify/lv45-verify.js`。
+GitHub push 工具只支援 UTF-8 文字檔，binary 原檔／透明 PNG 未能經工具入 repo（原檔保留本地 `assets/`）。遊戲內用 448×448 WebP（每幀約 19–23KB，總 460,904 bytes）base64 內嵌 `index.html`（`JB.LV45_FRAMES`，`totalBytes=460904`）；播放真實時間計（idle 約 6fps ping-pong、run 四格 quartet［run_04、run_07、run_03、run_02］×2、[125,60,125,70,125,60,125,70]ms、attack 一次 0.56 秒節流；2026-12-10 跛腳修正：run_01 前爪離地兼獨佔最長 dwell，已唔再喺跑步出現），逐幀失敗回退程序化 rig，`?lv45frames=0` 單張 idle 幀、`?lv45asset=0` 程序版。Contact sheet（22 幀深色底）本地 `workspace/jiu-bian-lv45-asset/contact-sheet-45.png`。切圖腳本 `workspace/jiu-bian-lv45-asset/cut45.py`，整合腳本 `integrate.py`，驗證腳本 `verify/lv45-verify.js`。

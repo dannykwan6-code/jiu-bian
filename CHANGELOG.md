@@ -6,8 +6,9 @@ Lv4–Lv5 由程序化 rig 換成 Manus 逐幀 sprite（idle 6／run 8／attack 
 
 - 來源：Manus 通宵產出（2026-12-09，task jdkJbvEMM2Cmw5Q1azJ01K）血狼 idle／run／attack sheets，白底；逐幀目視驗收——血紅眼、暗紅毛、月牙印、兇狠畫風，跟已收貨 Lv1 基準同九宮格形態基準一致，唔係卡通圓潤漂移。白底 flood-fill＋alpha matting＋去白暈，最大連通域取主體，四角 alpha=0。
 - 對齊：各 sheet 中位 trim 闊度正規化至 820px（idle ×1.0567、run ×1.0663、attack ×1.1126；sheet 內單一縮放唔拉伸），中心 x 511–512、腳底基線 y=940 全幀一致。獨立 PNG 1024×1024＋sprite sheet 本地 `assets/lv45-sprite/`（binary 未能經 push 工具入 repo）；遊戲內嵌 448×448 WebP，總 460,904 bytes。
-- 播放：真實時間計（performance.now），F1–F4 唔加速動畫；攻擊一次 0.56 秒節流；奔跑用 Lv8 非均勻節奏 [140, 80, 70, 90, 140, 80, 70, 90] ms（760ms cycle）。Lv5 加程序化氣變 overlay（玉綠氣流＋月弧），唔使新圖，絕對唔生影狼。回退：frames → 單張 idle 幀（?lv45frames=0）→ 程序化 rig（?lv45asset=0）。
+- 播放：真實時間計（performance.now），F1–F4 唔加速動畫；攻擊一次 0.56 秒節流；奔跑用四格 quartet［run_04 承重、run_07 收攏、run_03 蹬伸、run_02 伸展］×2，[125, 60, 125, 70, 125, 60, 125, 70] ms（760ms cycle，承重長、經過短）。Lv5 加程序化氣變 overlay（玉綠氣流＋月弧），唔使新圖，絕對唔生影狼。回退：frames → 單張 idle 幀（?lv45frames=0）→ 程序化 rig（?lv45asset=0）。
 - 驗證：headless verify（見 `workspace/jiu-bian-lv45-asset/verify/`）——Lv4／Lv5 到達、單頭、影狼 0、frames ready 6/8/8、idle／run／attack 循環、接觸幀 dwell、F4 節流、Lv6／Lv8 完整、數值同 main 一致、兩種回退、console 無真 error；loop 播放 gait QA 影片＋截圖。真機手感待用戶視覺驗收先 merge。
+- 跑步跛腳修正（2026-12-10，用戶 verdict「行到好似跛腳咁」）：逐幀量測搵到病因——run_01 係唯一一幀前爪離地（front_air 52px）兼唯一後肢單獨承重，仲要拎最長 dwell（140ms），所以每 760ms 狼就向後肢踉蹌一次；後肢承重位喺第 1、7 格（間距 6:2 唔均勻）；run_02／06／08 近乎重複（mean|d| 0.030–0.039），下半程步態冇推進。對照用戶提供嘅 Manus 三首 4 幀 keyframes（220／110／220／130ms：前爪每幀都落地、承重長、經過短、一次平滑起伏），改用四格 quartet［run_04、run_07、run_03、run_02］×2＋[125, 60, 125, 70] ms，run_01 唔再喺跑步出現，後肢承重改為第 2、6 格（間距 4:4）。只改 Lv4／Lv5 播放順序同節奏，唔改任何圖、數值、鎖定值，唔掂 Lv6／Lv8。驗證 17/17（新加 run_01 永不出現＋承重 dwell 約 2 倍），新 loop GIF `verify/lv4-run-loop-v2.gif`＋對照表 `verify/lv4-run-contact-v2.png`。如果跛腳感覺仲喺，下一步係重生 run_01 嗰類壞幀，唔係再調節奏。
 
 ## P8 平衡 — 2026-12-09
 

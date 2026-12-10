@@ -9026,7 +9026,8 @@
   // (performance.now), so F1-F4 test speed cannot run the
   // animation away; attack plays once per trigger, throttled to
   // one start per 0.56s real time. Run uses the Lv8 non-uniform
-  // rhythm [140, 80, 70, 90, 140, 80, 70, 90] ms. Any frame load
+  // rhythm [125, 60, 125, 70, 125, 60, 125, 70] ms (760ms cycle,
+  // 4-pose quartet played twice; see render branch). Any frame load
   // failure / alpha-gate rejection falls back to the procedural
   // rig. ?lv45asset=0 = procedural, ?lv45frames=0 = single
   // idle frame.
@@ -24184,12 +24185,32 @@
         // horizontal flip, feet on ground-shadow line, centre on
         // player, hurt flash, crystals/projectiles/HUD above.
         // Lv5 adds a procedural qi-flow / moon-arc overlay (氣變),
-        // never shadow wolves. Run uses the Lv8 non-uniform rhythm
-        // [140, 80, 70, 90, 140, 80, 70, 90] ms, real time.
+        // never shadow wolves.
+        // Run gait fix (2026-12-10, user verdict: old loop limped).
+        // Diagnosis, measured frame by frame from the cut PNGs:
+        // run_01 is the only frame with front paws off the ground
+        // (front_air 52px; every other frame has a front paw planted)
+        // and the only hind-only plant — and it held the longest
+        // dwell (140ms), so the wolf visibly hitched onto its hind
+        // legs once per cycle. Hind plants sat at slots 1 and 7
+        // (gaps 6:2, uneven stride), and run_02/06/08 are
+        // near-identical (mean|d| 0.030-0.039), so the second half
+        // of the stride never progressed. Reference: Manus
+        // three-head 4-frame keyframes (220/110/220/130 ms) — front
+        // paws planted in every keyframe, contact long, passing
+        // short, one smooth bob. Fix: 4-pose quartet [run_04
+        // contact, run_07 gathered, run_03 push-off, run_02
+        // extension] played twice, durations scaled from the
+        // reference ratio to a 760ms cycle (contact 125ms, passing
+        // 60/70ms). run_01 is never shown in run mode; idle and
+        // attack are untouched. If the limp survives this, the next
+        // step is regenerating the broken frame(s), not retiming.
         if ((level === 4 || level === 5) && JB.LV45_FRAMES.enabled) {
           JB.loadLv45Frames();
           const F45 = JB.LV45_FRAMES;
-          let frameImg45 = null, frameKey45 = null;
+          const LV45_RUN_ORDER = [3, 6, 2, 1, 3, 6, 2, 1];
+          const LV45_RUN_DUR = [125, 60, 125, 70, 125, 60, 125, 70];
+          let frameImg45 = null, frameKey45 = null, srcIdx45 = 0;
           if (F45.state === 'ready') {
             const anim = F45.anim;
             const realT = (typeof performance !== 'undefined'
@@ -24213,7 +24234,7 @@
             } else if (m > 0.18) {
               anim.mode = 'run';
               const runFrameDuration = anim.runFrameDuration
-                || (anim.runFrameDuration = [140, 80, 70, 90, 140, 80, 70, 90]);
+                || (anim.runFrameDuration = LV45_RUN_DUR);
               const target = 0.8 + 0.2 * m;
               anim.runSpeed = (anim.runSpeed || 0)
                 + (target - (anim.runSpeed || 0))
@@ -24233,8 +24254,9 @@
               const seq = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1];
               anim.idx = seq[Math.floor(realT * 6) % seq.length];
             }
-            frameImg45 = F45.imgs[anim.mode][anim.idx];
-            frameKey45 = anim.mode + anim.idx;
+            srcIdx45 = anim.mode === 'run' ? LV45_RUN_ORDER[anim.idx] : anim.idx;
+            frameImg45 = F45.imgs[anim.mode][srcIdx45];
+            frameKey45 = anim.mode + srcIdx45;
           }
           if (frameImg45) {
             const sprite = frameImg45;
@@ -24291,6 +24313,7 @@
             Object.assign(rig45, { objLevel: level, objR: r, headCount: 1,
               soulShadowHeads: 0, assetMode: true,
               frameMode: F45.anim.mode, frameIdx: F45.anim.idx,
+              srcFrame45: srcIdx45,
               parts: ['shadow', 'assetFrame45:' + frameKey45] });
             ctx.restore(); // player translate
             return;
