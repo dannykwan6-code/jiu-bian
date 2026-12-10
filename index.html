@@ -203,7 +203,12 @@
     ENEMY_SPEED_SCALE_PER_MIN: 0.05, // new in P8
     XP_MULT: 0.50, // new in P8: kill/devour妖力 yield (half/half split unchanged)
     DEVOUR_RADIUS_PCT_CAP: 0.96, // new in P8: maw picks cap at +96% (135 -> ~265px)
-    PACK_SPAWN_INTERVAL_MULT: 0.45, // new in P8: Lv9 pack-battle wait spawns denser
+    PACK_SPAWN_INTERVAL_MULT: 0.45, // P8 baseline, UNCHANGED: wait spawn rate is not the lever here (PR #28 proved density is cap-bound)
+    PACK_SURROUND_PER_BATCH: 3, // Lv9-surround v5: guaranteed close-ring spawns per batch during the wait only (batch is 4+2=6)
+    PACK_SURROUND_EXTRA_CHANCE: 0.5, // Lv9-surround v5: per batch, 50% chance of ONE extra close-ring spawn (expected share 3.5/batch)
+    PACK_SURROUND_RADIUS: 85, // Lv9-surround v5: ring distance from the player (v2's radius; v4's 75px showed no clear gain, so keep the more forgiving approach distance)
+    PACK_SURROUND_JITTER: 30, // Lv9-surround v5: ring radius jitter, so spawns land at 85-115px
+    PACK_SURROUND_WINDOW: 15, // Lv9-surround v6: close-ring spawns only in the first 15s of the wait (v5's mover deaths all came at 24.8-29.6s -- the ring ground the mover down late; stationary deaths all came at 7.6-14.2s, inside the window)
     // Elite enemies (v1): first at 24s, then every 22-30s (P8), max 1 alive.
     ELITE_FIRST_AT: 24,
     ELITE_INTERVAL_MIN: 22, // P8: was 26
@@ -30018,7 +30023,35 @@
               for (const e of this.enemies) if (e.typeId === typeId) have++;
               if (have >= cap) typeId = 'sanxiu'; // cap reached: fall back
             }
-            this._spawnEnemyOutsideView(typeId);
+            // Lv9-surround v5: the first surroundCount spawns of
+            // each wait batch appear in a close ring around the player
+            // instead of at the screen edge, so a stationary player is hit
+            // from all sides; the rest of the batch spawns far as before.
+            // Golden-angle rotation spreads the ring evenly over time.
+            // A moving player outruns the ring (player 286px/s vs chase
+            // 42-165px/s), so this punishes standing still, not moving.
+            // surroundCount is rolled once per batch at i==0: 3 guaranteed
+            // + 50% chance of a 4th (expected 3.5/batch).
+            // Lv9-surround v6: the ring only fires in the first 15s of the
+            // wait (PACK_SURROUND_WINDOW). A stationary player dies inside
+            // that window (v5: 7.6-14.2s); after it the wait reverts to far
+            // spawns, so a moving player who broke out can recover instead
+            // of being ground down at 25-30s.
+            if (packPressure && this.packBattleTime < JB.CONFIG.PACK_SURROUND_WINDOW && i === 0) this._surroundExtra = Math.random() < JB.CONFIG.PACK_SURROUND_EXTRA_CHANCE;
+            if (packPressure && this.packBattleTime < JB.CONFIG.PACK_SURROUND_WINDOW && i < JB.CONFIG.PACK_SURROUND_PER_BATCH + (this._surroundExtra ? 1 : 0)) {
+              this._surroundAngle += 2.399963; // golden angle
+              const sd = JB.CONFIG.PACK_SURROUND_RADIUS + Math.random() * JB.CONFIG.PACK_SURROUND_JITTER;
+              const se = this._spawnEnemyOutsideView(typeId, {
+                x: this.player.x + Math.cos(this._surroundAngle) * sd,
+                y: this.player.y + Math.sin(this._surroundAngle) * sd,
+              });
+              if (se) {
+                this._packSurroundSpawned += 1;
+                this.spawnRing(se.x, se.y, 46, '#ff4757', 0.35);
+              }
+            } else {
+              this._spawnEnemyOutsideView(typeId);
+            }
           }
         }
       }
@@ -30650,6 +30683,8 @@
         // wolves appears at once, then +1 every ~5s up to 6.
         this.packActive = true;
         this.packBattleTime = 0;
+        this._surroundAngle = 0; // Lv9-surround: golden-angle cursor so the close ring covers all sides evenly
+        this._packSurroundSpawned = 0; // Lv9-surround: diagnostic counter (close-ring spawns during this wait)
         this.shadowSpawnTimer = 5;
         for (let i = 0; i < 3; i++) this._spawnShadowWolf();
       }
