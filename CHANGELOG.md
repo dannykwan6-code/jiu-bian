@@ -1,5 +1,9 @@
 # Changelog
 
+## Lv1–3 白狼幼崽逐幀 sprite — 2026-12-10
+
+用戶視覺 verdict（2026-12-10 10:46）：Lv3 眼睛要九宮格紅眼（唔要琥珀色）；F2 收攏捲得埋可接受；idle 幾乎靜止＋尾搖接受。只改視覺：Lv1–3 主角由程序化幾何狼換成逐幀 sprite（`JB.LV123_FRAMES`，沿用 Lv6／Lv8 管道：448×448 WebP base64 內嵌、frames→程序化 fallback、`?lv123asset=0` 程序化、`?lv123frames=0` 單幀）。Lv1 白狼幼崽藍眼、Lv2 牙變＋瞳變（獠牙、琥珀眼）、Lv3 脊變（銀藍骨刺）＋九宮格紅眼（本地 hue-shift 改眼區，瞳孔／高光／毛／姿勢／腳線唔郁，drift 0.0004；Lv1 藍眼、Lv2 琥珀眼不變）。每級 run 4 幀 [220,110,220,130]ms（680ms 循環，contact 440ms vs passing 240ms）＋idle 4 幀 ping-pong；無 attack 幀（幼崽無 attack set，衝刺位移照舊落喺當前 run／idle 幀）。Blend 中間幀試過駁回（灰色重影雙身，差過已批 4 幀預覽），所以 keep 4 幀。Lv1–3 繪畫倍率 2.0 不變（PR #29 縮細原樣保留）；`LEVELS` XP [0,38,95,175,280,420,590,790,1020,1280]、影狼上限 6、每發 35%、炎噬影狼唔食、鐵軀 -15%、敵人／刷怪／平衡全部不變（values JSON 同 main 逐 byte 相同，長度 4360／4360；Lv6 雙首／Lv8 三首／Lv4 程序化原樣）。驗證 21／21（headless 1280×1100：Lv1–3 幀 ready 4/4×3、眼色逐級核實藍／琥珀／紅、run 全 4 幀＋contact dwell、Lv6／Lv8 完整、兩種 fallback、console error 0，Google Fonts sandbox 除外）。已知：Lv3 idle 紅眼偏淡（源自淡金虹膜，R-G 68 仍明顯讀紅）；run dwell 抽樣第二輪 20 vs 14（閾值 1.4×僅僅通過，底層時長表 [220,110,220,130] 本身正確）。
+
 ## Lv4–Lv5 噬月血狼逐幀 — 2026-12-10
 
 Lv4–Lv5 由程序化 rig 換成 Manus 逐幀 sprite（idle 6／run 8／attack 8），同 Lv6–Lv8（PR #22）同一管線、同一質素標準。鎖定值不變：Lv9 1020、Lv10 1280＋群狼存活 30 秒、影狼上限 6、每發 35%、炎噬影狼唔食、鐵軀受傷 -15%；唔改任何玩法數值／平衡／門檻，唔掂 Lv6／Lv8／Lv9／Lv10 frames，唔換美術基準。
