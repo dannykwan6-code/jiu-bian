@@ -1,5 +1,9 @@
 # Changelog
 
+## Lv9 影狼逐幀 sprite — 2026-12-10
+
+用戶 visual verdict（2026-12-10 12:11）：影狼單頭、白邊接受，頭先嗰個版本生得好好。只改視覺：Lv9 影狼由程序化幾何形改為逐幀 sprite（`JB.LV9SHADOW_FRAMES`，沿用 Lv6／Lv123 管道：448×448 WebP base64 內嵌、frames→程序化 fallback、`?lv9shadowasset=0` 程序化、`?lv9shadowframes=0` 單幀）。單頭幼狼（魂狼仔），比 Lv9 主體細（中位 trim 闊 620px vs 主體 820px），銀灰兇狠、紅眼、紫色魂氣；run 6 格 [172,74,86,172,74,102]ms（680ms 循環，4 個 keyframe [220,110,220,130]＋2 張中間幀：INT-A 喺 run_01／run_02 之間、INT-B 喺 run_03／run_04 之間）＋idle 6 格 150ms；出生閃光期間用 idle，之後用 run，每隻狼相位偏移唔同步。繪畫 w = r*4.1、腳底 r*0.78 地面影線，沿用原有 0.55（閃光 0.88）透明度、魂牽引線／光環／地面影、under-enemies-player-crystals 圖層；攻擊、軌道、彈幕起點不變。來源：Muse pipeline（Manus Lv9 檔案本地搵唔到，只得 task URL，唔認領未用過嘅路線）。中間幀：INT-A v1／v2 都畫大咗（高 504／459 vs 鄰幀 ~355），v2 按 Lv4 v5 做法均勻縮返鄰幀高度（top 481→585、高 459→355）；INT-B v2 照原生成接受。Loop 量度：bob tops [590,585,580,611,644,624] range 64、最大跳 33px、每循環一個谷一個峰；高度偏差全部 ≤0.10；近似重複 mean|d| 0.041–0.052。鎖定值不變：Lv9 1020、Lv10 1280＋群狼存活 30 秒、影狼上限 6、每發 35%、炎噬影狼唔食、鐵軀 -15%、冷卻 0.42–0.51s、三發扇形 ±0.15 rad（values JSON 同 main 逐 byte 相同）。已知：idle 兩對 marginal flags（02 vs 03 = 0.0280、04 vs 05 = 0.0290，idle 本身微動；06 vs 01 = 0.0294 係 loop 回歸設計）、部分 idle 幀淡白邊（用戶接受，當幽魂光暈）、idle 第 1 格右前爪微褐（用戶接受）。驗證見 verify/lv9shadow-verify.js。
+
 ## 敵人逐幀 sprite（5 隻）— 2026-12-10
 
 用戶視覺驗收（2026-12-10 10:31）：5 隻敵人全部接受。只改視覺：村民／獵犬／弩手／疾風獸／石甲熊由幾何形改為逐幀 sprite（每隻 6 格跑格＋3 張招牌靜幀：弩手瞄準、疾風獸屈身蓄力、石甲熊舉爪拍地），448×448 WebP base64 內嵌，總共 562,154 bytes。跑格節奏：村民／獵犬／弩手／疾風獸 570ms [125,95,60,125,95,70]，石甲熊 960ms [200,160,110,200,160,130]；靜幀只喺現有預警狀態出現（弩手 warn 0.7s、疾風獸 windup 0.45s、石甲熊 slamWindup 0.8s），預警時序不變、冇新系統。火焰／鐵甲精英冇圖，維持幾何形。`?enemyasset=0` 還原幾何形、`?enemyframes=0` 只顯示第 1 格。敵人 HP／速度／傷害／妖力、出生組合、上限、預警時序、精英特性、Lv1–3 狼縮細（倍率 2.0）全部不變（values JSON 同 main 逐 byte 相同，長度 4360／4360）；Lv6 雙首／Lv8 三首不變。驗證 24／24（headless 1280×1100，5 隻跑格＋3 張靜幀＋受傷閃白＋精英幾何＋Lv6／Lv8＋兩個 fallback，console error 0，Google Fonts sandbox 除外）。
