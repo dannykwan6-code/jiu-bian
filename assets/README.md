@@ -1,3 +1,14 @@
+# Lv10 化形為人素材（Muse image pipeline，2026-12-10）
+
+- `lv10-sprite/idle_01.png`–`idle_06.png`：6 格待機，1024×1024 真透明（四角 alpha=0）；f6 是 f1 的精確複本（loop 閉合）。
+- `lv10-sprite/hero.png`：化形／勝利 flourish 靜幀，1024×1024 真透明。
+- 原檔在 `~/workspace/jiu-bian-wolf-all-forms/lv10/source/`（1600px 品紅底生成圖 + 摳圖後 1024 透明 PNG）；本目錄是已正規化版本：整格縮放 0.94、腳底統一到 y=940（pipeline 標準，原圖對齊實測 Lv6 腳底 y=983）、頂部留約 21px 邊距，絕不裁切。
+- 遊戲內用 448×448 WebP（idle 約 28KB、hero 41KB、總 208,236 bytes）base64 內嵌 `index.html`（`JB.LV10_FRAMES`）；播放真實時間計（idle ping-pong 7fps）；`?lv10frames=0` 單張 idle 幀、`?lv10asset=0` 程序版。
+- 品紅邊：用戶 2026-12-10 接受為紫色邊光，唔再重生／despill。
+- 切圖腳本 `~/workspace/jiu-bian-lv10-asset/cut10.py`，整合腳本 `integrate.py`，驗證腳本 `verify/lv10-verify.js`。
+
+---
+
 # Lv8 三首妖狼素材（Nano Banana 3，A/B 整合測試）
 
 - `lv8-three-head-wolf-original.jpg`：用戶指定三首妖狼素材原檔，原樣保留（1024×1024，SHA-256 `1bdd54171bf432e4358fd62bfd36b04d0945c7fdb9c2fcc0ab3f461805861141`）。
