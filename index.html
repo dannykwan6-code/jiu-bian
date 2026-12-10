@@ -17578,6 +17578,16 @@
       // Readability pass: Lv1-5 drawn ~1.65x larger than art-v2 main so
       // head/body/limbs/tail read at normal 1280x1100 camera (visual
       // only; hitbox/devour/values untouched). Lv6+ size unchanged.
+      // 2026-12-10 cub shrink (user playtest verdict: even Lv1 reads
+      // huge): Lv1-3 multipliers 3.0/3.06/3.14 -> 2.0 flat, so Lv1 r
+      // 51 -> 34 (-33%), Lv2 56.8 -> 37.1, Lv3 63.6 -> 40.5. Draw
+      // radius stays monotonic (LEVELS.scale still grows ~9%/level).
+      // Lv4-10 multipliers unchanged. Visual only: this array feeds
+      // _drawPlayer's r alone — LEVELS.scale, p.radius, collision,
+      // devour radius and danmaku origin are untouched. Known
+      // trade-off: the Lv3 -> Lv4 evolution jump grows (r 40.5 ->
+      // 72.9, was 63.6 -> 72.9); it lands on the transform freeze +
+      // banner, but the user verdict decides if it reads as a pop.
       // Objectification Lv2-10: same character object grows each level
       // (draw radius monotonic, never shrinks; visual only). Lv6-8
       // multipliers ease because LEVELS.scale itself grows ~9%/level:
@@ -17585,7 +17595,7 @@
       // Lv9 scale equals Lv8, so the multiplier rises again (wolf-king
       // weight, r ~99); Lv10 human form r ~102 feeds the human rig.
       const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse
-        * [3.0, 3.06, 3.14, 3.3, 3.42, 3.3, 3.15, 3.02, 3.18, 3.3][level - 1];
+        * [2.0, 2.0, 2.0, 3.3, 3.42, 3.3, 3.15, 3.02, 3.18, 3.3][level - 1];
       const mod = JB.modulesForLevel(level);
       const gNode = JB.growthNode(level, p.xp);
       const t = engine.time;
