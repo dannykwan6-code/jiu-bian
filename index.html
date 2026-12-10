@@ -203,7 +203,10 @@
     ENEMY_SPEED_SCALE_PER_MIN: 0.05, // new in P8
     XP_MULT: 0.50, // new in P8: kill/devour妖力 yield (half/half split unchanged)
     DEVOUR_RADIUS_PCT_CAP: 0.96, // new in P8: maw picks cap at +96% (135 -> ~265px)
-    PACK_SPAWN_INTERVAL_MULT: 0.45, // new in P8: Lv9 pack-battle wait spawns denser
+    PACK_SPAWN_INTERVAL_MULT: 0.12, // Lv9-pressure v3: was 0.45 (P8); wait spawns ~5x faster so the cap stays full
+    PACK_SPAWN_BATCH_BONUS: 6, // Lv9-pressure v3: was +2 (P8); batch 4+6=10 in the wait only
+    PACK_MAX_ENEMIES: 90, // Lv9-pressure v3: alive cap during the wait only (was 60); P8 density was cap-bound, not spawn-rate-bound
+    PACK_ELITE_DELAY: 3, // Lv9-pressure v3: seconds into the wait before the guaranteed elite timer fires
     // Elite enemies (v1): first at 24s, then every 22-30s (P8), max 1 alive.
     ELITE_FIRST_AT: 24,
     ELITE_INTERVAL_MIN: 22, // P8: was 26
@@ -20505,16 +20508,27 @@
           Math.random() * (JB.CONFIG.ELITE_INTERVAL_MAX - JB.CONFIG.ELITE_INTERVAL_MIN);
         if (!this.enemies.some((e) => e.elite)) this._spawnElite();
       }
+      // Lv9-pressure v3: guarantee at least one elite inside the 30s wait.
+      // Fires once, at most 3s after the pack starts; max-1-alive still holds
+      // because _spawnElite is only called when no elite is alive.
+      const packPressureEarly = this.packActive && this.player.level === 9;
+      if (packPressureEarly && !this._packEliteDone) {
+        this._packEliteDone = true;
+        this.eliteTimer = Math.min(this.eliteTimer, JB.CONFIG.PACK_ELITE_DELAY);
+      }
       const wave = this._getCurrentWave();
-      // P8: the Lv9 30s pack-battle wait is a渡劫, not a breather:
-      // spawns come faster and two per batch heavier (density only, no
-      // extra damage), so the shadow wolves alone cannot hold the line.
+      // Lv9-pressure v3: the 30s pack-battle wait is a渡劫, not a breather.
+      // Spawns come ~5x faster, six per batch heavier, and the alive cap is
+      // 90 instead of 60 (density only, no extra damage), so the horde
+      // accumulates past Lv9 DPS and the contact ring forms around a
+      // stationary player; a moving player kites it.
       const packPressure = this.packActive && this.player.level === 9;
+      const packMaxEn = packPressure ? JB.CONFIG.PACK_MAX_ENEMIES : JB.CONFIG.MAX_ENEMIES;
       this.spawnTimer -= dt * this.debug.spawnMult;
       if (this.spawnTimer <= 0) {
         this.spawnTimer = wave.interval * (packPressure ? JB.CONFIG.PACK_SPAWN_INTERVAL_MULT : 1);
-        if (this.enemies.length < JB.CONFIG.MAX_ENEMIES) {
-          const count = Math.min(wave.batch + (packPressure ? 2 : 0), JB.CONFIG.MAX_ENEMIES - this.enemies.length);
+        if (this.enemies.length < packMaxEn) {
+          const count = Math.min(wave.batch + (packPressure ? JB.CONFIG.PACK_SPAWN_BATCH_BONUS : 0), packMaxEn - this.enemies.length);
           for (let i = 0; i < count; i++) {
             let typeId = this._pickWeighted(wave.pool);
             const cap = JB.ENEMIES[typeId].cap;
@@ -20566,7 +20580,9 @@
     }
 
     _spawnEnemyOutsideView(typeId, customPos) {
-      if (this.enemies.length >= JB.CONFIG.MAX_ENEMIES) return null;
+      // Lv9-pressure v3: the wait-only alive cap (90) applies here too.
+      const _cap = (this.packActive && this.player.level === 9) ? JB.CONFIG.PACK_MAX_ENEMIES : JB.CONFIG.MAX_ENEMIES;
+      if (this.enemies.length >= _cap) return null;
       const tpl = JB.ENEMIES[typeId];
       if (!tpl) return null;
       let x, y;
