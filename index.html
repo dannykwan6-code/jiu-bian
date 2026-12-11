@@ -127,6 +127,12 @@
     .trait-slot{font-size:11px;padding:3px 2px;}
     #hudPack{font-size:11px !important;line-height:17px;height:17px;}
   }
+  #btnMute{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));
+    bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    z-index:35;min-width:0;min-height:44px;padding:10px 14px;font-size:15px;font-weight:bold;
+    letter-spacing:1px;color:var(--text);background:rgba(18,15,22,.82);
+    border:1px solid var(--border);border-radius:6px;cursor:pointer;font-family:inherit;}
+  #btnMute:hover{border-color:var(--gold-bright);}
 </style>
 </head>
 <body>
@@ -212,12 +218,13 @@
 })();
 </script>
 <canvas id="gameCanvas" aria-label="九變核心戰鬥場景"></canvas>
+<button id="btnMute" type="button" title="靜音 (M)" aria-label="靜音 (M)">🔊 靜音</button>
 
 <div id="startScreen" class="screen">
   <h1 class="title" id="gameTitle">九變</h1>
   <div class="tagline" id="startTagline">吞噬眾生，歷經九變，化形為人。</div>
   <div class="sub" id="startSub">走位追獵 · 吞噬血肉晶核 · 食到變身</div>
-  <div class="controls" id="startControls">WASD / 方向鍵或按住拖動移動 · 靠近敵人自動爪擊（Lv4 解鎖血月彈幕）<br/>走近晶核自動吞噬 · 1/2/3 揀升級 · Esc 暫停</div>
+  <div class="controls" id="startControls">WASD / 方向鍵或按住拖動移動 · 靠近敵人自動爪擊（Lv4 解鎖血月彈幕）<br/>走近晶核自動吞噬 · 執磁力玉吸全場晶核、藥水回血 · 1/2/3 揀升級 · Esc 暫停 · M 靜音</div>
   <button id="btnStart" class="btn">開始狩獵</button>
   <button id="btnLang" class="btn btn-ghost">English</button>
 </div>
@@ -237,7 +244,7 @@
     <div id="hudPack" class="hud-stat hidden" style="color:#c9a7ff;font-size:13px;"></div>
     <div id="hudPackBar" class="hud-packbar hidden"><div id="hudPackFill" style="width:100%"></div></div>
   </div>
-  <div id="testSpeed" class="hud-test-speed hidden">TEST SPEED 1x</div>
+  <div id="testSpeed" class="hud-test-speed hidden"></div>
 </div>
 
 <div id="levelUpModal" class="modal-overlay hidden">
@@ -372,6 +379,19 @@
     ELITE_FIRST_AT: 24,
     ELITE_INTERVAL_MIN: 22, // P8: was 26
     ELITE_INTERVAL_MAX: 30, // P8: was 34
+    // Map pickups (2026-12-12 minimal spec, user-approved last new
+    // element): magnet x3 + potion x2 per run at fixed sim times,
+    // spawning 350-500px from the wolf. Magnet pulls every crystal
+    // on the field into the wolf (normal devour settlement). Potion
+    // heals 25% max HP, drinkable only below 80% HP so a full-HP
+    // walk-over never wastes it. Traps/gems stay post-contest.
+    PICKUP_MAGNET_TIMES: [25, 60, 100],
+    PICKUP_POTION_TIMES: [45, 85],
+    PICKUP_DIST_MIN: 350,
+    PICKUP_DIST_MAX: 500,
+    PICKUP_RADIUS: 34, // walk-over pickup range (plus wolf radius)
+    POTION_HEAL_PCT: 0.25,
+    POTION_HP_GATE: 0.8,
   };
 
 
@@ -385,7 +405,7 @@
       title: '九變', ariaCanvas: '九變核心戰鬥場景',
       startSub: '走位追獵 · 吞噬血肉晶核 · 食到變身',
       tagline: '吞噬眾生，歷經九變，化形為人。',
-      controls: 'WASD / 方向鍵或按住拖動移動 · 靠近敵人自動爪擊（Lv4 解鎖血月彈幕）<br/>走近晶核自動吞噬 · 1/2/3 揀升級 · Esc 暫停',
+      controls: 'WASD / 方向鍵或按住拖動移動 · 靠近敵人自動爪擊（Lv4 解鎖血月彈幕）<br/>走近晶核自動吞噬 · 執磁力玉吸全場晶核、藥水回血 · 1/2/3 揀升級 · Esc 暫停 · M 靜音',
       btnStart: '開始狩獵', levelUpTitle: '擇一演化', levelUpSub: '按 1 / 2 / 3 或點擊',
       traitTitle: '吞噬特性', traitSubFull: '特性槽已滿 · 按 {keys} 替換 · Esc 放棄',
       pauseTitle: '暫停', btnResume: '繼續 (Esc)', btnRestart: '重開 (R)',
@@ -398,6 +418,9 @@
       traitTitleWith: '吞噬特性「{name}」', traitSlot: '替換槽 {n}', traitOld: '舊：',
       eliteSpawn: '⚠ {name}出現 · 吞噬後二選一特性',
       eliteDown: '{name}倒下 · 吞噬晶核揀特性',
+      eliteWarnSub: '吞噬晶核 · 二選一特性', muteLabel: '靜音', unmuteLabel: '取消靜音',
+      magnetLabel: '磁力玉', potionLabel: '回血藥水',
+      magnetFloat: '全場晶核歸位！', potionFloat: '+25% 生命',
       xpGain: '+{v} 妖力', clawFirst: '爪擊！', comicSkip: '按任意鍵或點擊跳過',
       victoryTitle: '《九變》', victoryForm: '勝利 · {form}',
       victoryDevour: '吞噬：{n}', victoryCombo: '最高連食：x{n}',
@@ -443,7 +466,7 @@
       title: 'Nine Changes', ariaCanvas: 'Nine Changes — core combat scene',
       startSub: 'Hunt by movement · Devour flesh crystals · Eat to transform',
       tagline: 'Devour all beings. Endure nine transformations. Become human.',
-      controls: 'WASD / Arrow keys or press-and-drag to move · Claw nearby enemies automatically (Blood-Moon Barrage unlocks at Lv4)<br/>Walk near crystals to devour them · 1/2/3 pick upgrades · Esc pauses',
+      controls: 'WASD / Arrow keys or press-and-drag to move · Claw nearby enemies automatically (Blood-Moon Barrage unlocks at Lv4)<br/>Walk near crystals to devour them · Grab Magnet Jade / Healing Potions · 1/2/3 pick upgrades · Esc pauses · M mutes',
       btnStart: 'Start the Hunt', levelUpTitle: 'Choose One Evolution', levelUpSub: 'Press 1 / 2 / 3 or click',
       traitTitle: 'Devour Trait', traitSubFull: 'Trait slots full · Press {keys} to replace · Esc to discard',
       pauseTitle: 'Paused', btnResume: 'Resume (Esc)', btnRestart: 'Restart (R)',
@@ -456,6 +479,9 @@
       traitTitleWith: 'Devour Trait "{name}"', traitSlot: 'Replace slot {n}', traitOld: 'Old: ',
       eliteSpawn: '⚠ {name} appears · Devour for a trait choice',
       eliteDown: '{name} falls · Devour the crystal to pick a trait',
+      eliteWarnSub: 'Devour its crystal · Choose one trait', muteLabel: 'Mute', unmuteLabel: 'Unmute',
+      magnetLabel: 'Magnet Jade', potionLabel: 'Healing Potion',
+      magnetFloat: 'All crystals drawn in!', potionFloat: '+25% HP',
       xpGain: '+{v} Demon Qi', clawFirst: 'Claw!', comicSkip: 'Press any key or click to skip',
       victoryTitle: 'Nine Changes', victoryForm: 'Victory · {form}',
       victoryDevour: 'Devoured: {n}', victoryCombo: 'Best combo: x{n}',
@@ -1532,7 +1558,7 @@
       try {
         const c = document.createElement('canvas');
         c.width = img.naturalWidth; c.height = img.naturalHeight;
-        const g = c.getContext('2d');
+        const g = c.getContext('2d', { willReadFrequently: true });
         g.drawImage(img, 0, 0);
         const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
           [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -9304,7 +9330,7 @@
           try {
             const c = document.createElement('canvas');
             c.width = img.naturalWidth; c.height = img.naturalHeight;
-            const g = c.getContext('2d');
+            const g = c.getContext('2d', { willReadFrequently: true });
             g.drawImage(img, 0, 0);
             const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
               [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -12175,7 +12201,7 @@
           try {
             const c = document.createElement('canvas');
             c.width = img.naturalWidth; c.height = img.naturalHeight;
-            const g = c.getContext('2d');
+            const g = c.getContext('2d', { willReadFrequently: true });
             g.drawImage(img, 0, 0);
             const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
               [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -19029,7 +19055,7 @@
           try {
             const c = document.createElement('canvas');
             c.width = img.naturalWidth; c.height = img.naturalHeight;
-            const g = c.getContext('2d');
+            const g = c.getContext('2d', { willReadFrequently: true });
             g.drawImage(img, 0, 0);
             const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
               [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -25405,7 +25431,7 @@
           try {
             const c = document.createElement('canvas');
             c.width = img.naturalWidth; c.height = img.naturalHeight;
-            const g = c.getContext('2d');
+            const g = c.getContext('2d', { willReadFrequently: true });
             g.drawImage(img, 0, 0);
             const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
               [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -31823,7 +31849,7 @@
             try {
               const c = document.createElement('canvas');
               c.width = img.naturalWidth; c.height = img.naturalHeight;
-              const g = c.getContext('2d');
+              const g = c.getContext('2d', { willReadFrequently: true });
               g.drawImage(img, 0, 0);
               const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
                 [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -34518,7 +34544,7 @@
           try {
             const c = document.createElement('canvas');
             c.width = img.naturalWidth; c.height = img.naturalHeight;
-            const g = c.getContext('2d');
+            const g = c.getContext('2d', { willReadFrequently: true });
             g.drawImage(img, 0, 0);
             const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
               [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -36054,7 +36080,7 @@
           try {
             const c = document.createElement('canvas');
             c.width = img.naturalWidth; c.height = img.naturalHeight;
-            const g = c.getContext('2d');
+            const g = c.getContext('2d', { willReadFrequently: true });
             g.drawImage(img, 0, 0);
             const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
               [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -43698,7 +43724,7 @@
   JB.ELITE_SPRITES = {
     enabled: typeof location === 'undefined'
       || !/[?&]eliteasset=0(?:&|$)/.test(location.search || ''),
-    state: 'idle', reason: '', totalBytes: 235852, displayH: 132,
+    state: 'idle', reason: '', totalBytes: 235852, displayH: 148,
     srcs: {
       flame: [
         'data:image/webp;base64,'
@@ -45347,7 +45373,7 @@
         try {
           const c = document.createElement('canvas');
           c.width = img.naturalWidth; c.height = img.naturalHeight;
-          const g = c.getContext('2d');
+          const g = c.getContext('2d', { willReadFrequently: true });
           g.drawImage(img, 0, 0);
           const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
             [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -51573,7 +51599,7 @@
       try {
         const c = document.createElement('canvas');
         c.width = fImg.naturalWidth; c.height = fImg.naturalHeight;
-        const g = c.getContext('2d');
+        const g = c.getContext('2d', { willReadFrequently: true });
         g.drawImage(fImg, 0, 0);
         const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
           [c.width - 3, c.height - 3]];
@@ -51607,7 +51633,7 @@
         try {
           const c = document.createElement('canvas');
           c.width = img.naturalWidth; c.height = img.naturalHeight;
-          const g = c.getContext('2d');
+          const g = c.getContext('2d', { willReadFrequently: true });
           g.drawImage(img, 0, 0);
           const pts = [[2, 2], [c.width - 3, 2], [2, c.height - 3],
             [c.width - 3, c.height - 3], [c.width >> 1, 2]];
@@ -51867,11 +51893,21 @@
           cs.clawLastFireAt[head] = engine.time;
           const color = player.level < 4 ? '#f0ead8'
             : (player.level < 6 ? '#ff4757' : colors[head]);
-          engine.spawnSlash(player.x, player.y, centre, 104, color);
-          // Lv4-5: a second arc in the same 90° (one damage pass).
+          // Claw-mark slash v2: tier/marks grow with the form and the
+          // sweep direction alternates per swing (visual only; range,
+          // arc, cooldown and damage unchanged).
+          engine._clawSwingSeq = (engine._clawSwingSeq || 0) + 1;
+          const clawDir = engine._clawSwingSeq % 2 ? 1 : -1;
+          const clawTier = player.level >= 8 ? 3
+            : (player.level >= 6 ? 2 : (player.level >= 4 ? 1 : 0));
+          engine.spawnSlash(player.x, player.y, centre, range, color,
+            { tier: clawTier, marks: clawTier >= 2 ? 5 : 4, dir: clawDir });
+          // Lv4-5: a second rake back across the same 90° (one damage pass).
           if (player.level >= 4 && player.level < 6) {
-            engine.spawnSlash(player.x, player.y, centre + 0.2, 118, color);
+            engine.spawnSlash(player.x, player.y, centre + 0.2, range * 1.06, color,
+              { tier: 1, marks: 4, dir: -clawDir });
           }
+          engine.addShake(0.08, hits.some(e => e.elite) ? 2.6 : 1.5);
           // Lv8: air wave with the triple arc.
           if (player.level >= 8) engine.spawnRing(player.x, player.y, 130, color, 0.35);
           // PR2 C12 狂狼斬天: the next attack after the 12s charge deals 300%/level.
@@ -51887,6 +51923,11 @@
             });
             // Lv4+: moon mark where the claw lands (visual only).
             if (player.level >= 4) engine.spawnRing(e.x, e.y, 24, '#f5d061', 1.0);
+            // juice2: speed-line streaks bursting along the claw's
+            // travel direction (player -> enemy, +-25 deg spread).
+            engine.spawnHitStreaks(e.x, e.y,
+              Math.atan2(e.y - player.y, e.x - player.x),
+              e.elite ? '#ffffff' : '#ffd9c9', e.elite ? 6 : 5);
           }
           if (!engine._clawFirstHitShown) {
             engine._clawFirstHitShown = true;
@@ -52593,6 +52634,7 @@
       this._drawProjectiles(ctx, engine);
       this._drawSlashesAndRings(ctx, engine);
       this._drawParticles(ctx, engine);
+      this._drawPickups(ctx, engine); // map pickups under crystals
       this._drawCorpses(ctx, engine); // crystals above everything: never occluded
       this._drawFloatingTexts(ctx, engine);
 
@@ -53101,6 +53143,87 @@
       }
     }
 
+    // Map pickups: floating icon + glow + pulsing ground ring +
+    // label, so magnet (jade) and potion (blood-red/gold) read at
+    // a glance and never look like crystals or enemies.
+    _drawPickups(ctx, engine) {
+      if (!engine.pickups) return;
+      for (const pk of engine.pickups) {
+        if (!this._inView(pk.x, pk.y, 140)) { this._culledLastFrame++; continue; }
+        const magnet = pk.kind === 'magnet';
+        const bob = Math.sin(engine.time * 3 + pk.seed) * 5;
+        const pulse = 1 + Math.sin(engine.time * 4 + pk.seed) * 0.12;
+        ctx.save();
+        ctx.translate(pk.x, pk.y);
+        // Ground ring (pulsing ellipse, stays on the floor).
+        ctx.strokeStyle = magnet ? 'rgba(31,163,116,0.85)' : 'rgba(198,146,43,0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 16, 30 * pulse, 12 * pulse, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = magnet ? 'rgba(31,163,116,0.16)' : 'rgba(200,25,25,0.16)';
+        ctx.beginPath();
+        ctx.ellipse(0, 16, 30 * pulse, 12 * pulse, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Glow halo (pre-cached sprite, no shadowBlur).
+        const glowSpr = magnet
+          ? this._glowSprite('pickupMagnet', [
+              [0, 'rgba(80,255,190,0.65)'], [0.55, 'rgba(31,163,116,0.30)'],
+              [1, 'rgba(31,163,116,0)']])
+          : this._glowSprite('pickupPotion', [
+              [0, 'rgba(255,120,90,0.65)'], [0.55, 'rgba(200,25,25,0.30)'],
+              [1, 'rgba(200,25,25,0)']]);
+        const glowR = 52 * pulse;
+        ctx.drawImage(glowSpr, -glowR, bob - glowR, glowR * 2, glowR * 2);
+        ctx.translate(0, bob);
+        if (magnet) {
+          // Jade orb with moon-white core + orbiting motes.
+          ctx.fillStyle = '#1fa374';
+          ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#2fd598';
+          ctx.beginPath(); ctx.arc(-4, -5, 11, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f6e8b1';
+          ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(246,232,177,0.9)';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, 22, engine.time * 2 + pk.seed,
+            engine.time * 2 + pk.seed + Math.PI * 1.3); ctx.stroke();
+          for (let k = 0; k < 3; k++) {
+            const oa = engine.time * 2.6 + pk.seed + k * (Math.PI * 2 / 3);
+            ctx.fillStyle = '#7fe8c3';
+            ctx.beginPath();
+            ctx.arc(Math.cos(oa) * 26, Math.sin(oa) * 10, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          // Healing flask: blood-red body, gold cork and rim.
+          ctx.fillStyle = '#c81919';
+          ctx.beginPath(); ctx.arc(0, 4, 15, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ff5a4d';
+          ctx.beginPath(); ctx.arc(-4, 0, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#8f1010';
+          ctx.fillRect(-5, -16, 10, 9);
+          ctx.fillStyle = '#c6922b';
+          ctx.fillRect(-7, -20, 14, 6);
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath(); ctx.arc(-6, -2, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f6e8b1';
+          ctx.fillRect(-2, 0, 4, 12);
+          ctx.fillRect(-6, 4, 12, 4);
+        }
+        // Label under the icon.
+        ctx.font = 'bold 14px "Noto Serif TC", serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+        const label = JB.t(magnet ? 'magnetLabel' : 'potionLabel');
+        ctx.strokeText(label, 0, 40 - bob);
+        ctx.fillStyle = magnet ? '#7fe8c3' : '#ffd9a7';
+        ctx.fillText(label, 0, 40 - bob);
+        ctx.restore();
+      }
+    }
+
     _drawCorpses(ctx, engine) {
       for (const c of engine.corpses) {
         if (!this._inView(c.x, c.y, c.flying ? 220 : c.radius * 3.2 + 50)) {
@@ -53304,17 +53427,64 @@
         ctx.beginPath();
         ctx.ellipse(0, e.radius * 0.72, e.radius * 0.9, e.radius * 0.42, 0, 0, Math.PI * 2);
         ctx.fill();
-        // P4 identity ring: behaviour/elite types keep a colour-coded
+        // P4 identity ring: behaviour types keep a colour-coded
         // ground ring so they stay identifiable inside a crowd.
-        if (e.elite || e.ai === 'ranged' || e.ai === 'dasher' || e.ai === 'heavy') {
+        if (!e.elite && (e.ai === 'ranged' || e.ai === 'dasher' || e.ai === 'heavy')) {
           ctx.save();
-          ctx.globalAlpha = e.elite ? 0.85 : 0.6;
+          ctx.globalAlpha = 0.6;
           ctx.strokeStyle = e.accent;
-          ctx.lineWidth = e.elite ? 3 : 2.2;
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
           ctx.ellipse(0, e.radius * 0.72, e.radius * 1.18, e.radius * 0.55, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
+        }
+        // juice2: elite foot array — slowly rotating double ring +
+        // polygon glyph ticks flat on the ground, colour per elite
+        // (flame orange-red / iron steel grey / thunder violet).
+        if (e.elite) {
+          const arrCol = e.elite === 'flame' ? '#ff7a1a'
+            : (e.elite === 'iron' ? '#9fb2c3' : '#b26bff');
+          const gy = e.radius * 0.72;
+          const rx = e.radius * 1.65, ry = rx * 0.42;
+          const rot = engine.time * 0.55 + (e.id || 0);
+          const pulseA = 0.62 + Math.sin(engine.time * 3.2 + (e.id || 0)) * 0.18;
+          ctx.save();
+          ctx.strokeStyle = arrCol;
+          ctx.globalAlpha = pulseA;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.ellipse(0, gy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = pulseA * 0.55;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(0, gy, rx * 0.78, ry * 0.78, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          // Rotating glyph ticks between the two rings.
+          ctx.globalAlpha = pulseA * 0.9;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (let k = 0; k < 8; k++) {
+            const a = rot + (k / 8) * Math.PI * 2;
+            const c = Math.cos(a), sn = Math.sin(a);
+            ctx.moveTo(c * rx * 0.8, gy + sn * ry * 0.8);
+            ctx.lineTo(c * rx * 0.98, gy + sn * ry * 0.98);
+          }
+          ctx.stroke();
+          // Counter-rotating inner polygon (hexagon, ground-flattened).
+          ctx.globalAlpha = pulseA * 0.5;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          for (let k = 0; k <= 6; k++) {
+            const a = -rot * 0.7 + (k / 6) * Math.PI * 2;
+            const px = Math.cos(a) * rx * 0.58;
+            const py = gy + Math.sin(a) * ry * 0.58;
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          ctx.restore();
+          e._eliteArray = { color: arrCol, rot: Math.round(rot * 100) / 100 };
         }
         if (e.elite) e._eliteSpriteTop = null;
         const flash = e.flashTimer > 0;
@@ -53335,7 +53505,7 @@
         // march in lockstep; the frame record on e._enemySprite
         // (mode/idx) is the verify hook, like rigLv1 for the
         // player. Elites draw their cultivator sprite from
-        // JB.ELITE_SPRITES (~132px tall, 4-frame walk cycle) and fall
+        // JB.ELITE_SPRITES (~148px tall, 4-frame walk cycle) and fall
         // through to the procedural branches below if it is not
         // loaded.
         let enemySpriteImg = null, enemySpriteMode = null,
@@ -53876,6 +54046,65 @@
       const maneCol = hurtFlash || devourFlash ? '#ffffff' : look.mane;
       const accentCol = hurtFlash || devourFlash ? '#ffffff' : look.accent;
       const inkLine = level <= 3 ? PAL.ink : maneCol;
+      // juice2: aura under-glow (pre-cached 128px radial sprite,
+      // drawImage only) so the shrunken wolf never drowns in the
+      // villager sea. Colour follows the form: moon-white cub,
+      // blood-red devourer, violet pack king, moon-gold human.
+      {
+        const auraKey = level <= 3 ? 'playerAuraMoon'
+          : (level <= 7 ? 'playerAuraBlood'
+            : (level <= 9 ? 'playerAuraViolet' : 'playerAuraGold'));
+        const auraStops = level <= 3
+          ? [[0, 'rgba(246,232,177,0.5)'], [0.55, 'rgba(246,232,177,0.2)'], [1, 'rgba(246,232,177,0)']]
+          : (level <= 7
+            ? [[0, 'rgba(200,25,25,0.52)'], [0.55, 'rgba(200,25,25,0.22)'], [1, 'rgba(200,25,25,0)']]
+            : (level <= 9
+              ? [[0, 'rgba(123,63,228,0.55)'], [0.55, 'rgba(123,63,228,0.24)'], [1, 'rgba(123,63,228,0)']]
+              : [[0, 'rgba(198,146,43,0.55)'], [0.55, 'rgba(198,146,43,0.24)'], [1, 'rgba(198,146,43,0)']]));
+        const auraSpr = this._glowSprite(auraKey, auraStops);
+        const aw = r * 5.6, ah = r * 2.8;
+        ctx.save();
+        ctx.globalAlpha = 0.85 + Math.sin(t * 3.4) * 0.12;
+        ctx.drawImage(auraSpr, -aw / 2, r * 0.62 - ah / 2, aw, ah);
+        ctx.restore();
+        this._playerAura = auraKey;
+      }
+      // juice2: movement afterimages — record the wolf every 80ms
+      // while it actually moves, draw 1-2 cold silhouettes fading
+      // 0.25 -> 0 behind it (world coords, so undo the translate).
+      {
+        if (!this._afterimages) { this._afterimages = []; this._afterLast = 0; }
+        if (t - this._afterLast >= 0.08) {
+          const last = this._afterimages[this._afterimages.length - 1];
+          if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 7) {
+            this._afterimages.push({ x: p.x, y: p.y, angle: p.angle || 0,
+              r, born: t });
+            if (this._afterimages.length > 3) this._afterimages.shift();
+          }
+          this._afterLast = t;
+        }
+        ctx.save();
+        ctx.translate(-p.x, -p.y);
+        for (const ai of this._afterimages) {
+          const age = t - ai.born;
+          if (age < 0.05 || age > 0.3) continue;
+          const a = 0.25 * (1 - (age - 0.05) / 0.25);
+          ctx.save();
+          ctx.translate(ai.x, ai.y);
+          ctx.rotate(ai.angle);
+          ctx.globalAlpha = Math.max(0, a);
+          ctx.fillStyle = level <= 3 ? '#bfe3ff' : '#8fb8ff';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, ai.r * 1.5, ai.r * 0.85, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(ai.r * 1.35, 0, ai.r * 0.62, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+        this._afterimageCount = this._afterimages.length;
+      }
       // Anchor silhouette params: cub short/round/big-head, blood wolf
       // elongated 1.35x leaning forward, multi-head wide shoulders.
       const cub = level <= 3;
@@ -54004,6 +54233,26 @@
         const frac = Math.min(1, engine.packBattleTime / 30);
         ctx.strokeStyle = PAL.moon; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.arc(0, 0, r * 1.96, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+
+      // Juice pack: modal-close grace cue — pulsing gold dashed ring
+      // + soft halo while resumeInvulnTimer runs (0.5s). Gold/dashed
+      // reads as "brief shield", distinct from C7's banner + flash.
+      if ((p.resumeInvulnTimer || 0) > 0) {
+        const gk = Math.min(1, p.resumeInvulnTimer / 0.5);
+        ctx.save();
+        const halo = this._glowSprite('resumeGrace', [
+          [0, 'rgba(245,208,97,0.35)'], [1, 'rgba(245,208,97,0)']]);
+        this._drawGlow(ctx, halo, 0, 0, r * 2.1, gk);
+        ctx.strokeStyle = 'rgba(245,208,97,' + (0.55 + 0.4 * Math.sin(t * 26)) + ')';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 7]);
+        ctx.lineDashOffset = -t * 60;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (1.55 + 0.25 * (1 - gk)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
         ctx.restore();
       }
 
@@ -55834,6 +56083,20 @@
         arr.push(pr);
       }
       for (const [color, arr] of byColor) {
+        // Juice pack: elongated fading tail behind each projectile
+        // (batched stroke per colour, visual only).
+        ctx.save();
+        ctx.globalAlpha = 0.38;
+        ctx.strokeStyle = color;
+        ctx.lineCap = 'round';
+        for (const pr of arr) {
+          ctx.lineWidth = Math.max(2, pr.radius * 1.15);
+          ctx.beginPath();
+          ctx.moveTo(pr.x - pr.vx * 0.055, pr.y - pr.vy * 0.055);
+          ctx.lineTo(pr.x, pr.y);
+          ctx.stroke();
+        }
+        ctx.restore();
         ctx.globalAlpha = 0.3;
         ctx.fillStyle = color;
         ctx.beginPath();
@@ -55862,41 +56125,76 @@
     }
 
     _drawSlashesAndRings(ctx, engine) {
+      // Claw-mark slash v2 (user verdict 2026-12-11: the old three
+      // semicircle arcs read weak). 3-5 parallel tapered claw marks
+      // rake across the facing: blood-red glow underlay, form-colour
+      // body, moon-white core; thick at entry, sharp at the exit tip;
+      // fast sweep, ghost afterimages, then fade. Visual only — claw
+      // range/arc/cooldown/damage untouched.
       for (const s of engine.slashes) {
-        if (!this._inView(s.x, s.y, s.radius + 30)) continue;
-        const a = s.life / s.maxLife;
-        const sweep = (1 - a) * 0.55; // arc sweeps across the facing
+        if (!this._inView(s.x, s.y, s.radius + 40)) continue;
+        const p = 1 - s.life / s.maxLife;
+        const sweepT = Math.min(1, p / 0.5);
+        const ease = 1 - Math.pow(1 - sweepT, 3);
+        const fade = p < 0.5 ? 1 : 1 - (p - 0.5) / 0.5;
+        const dir = s.dir || 1;
+        const tier = s.tier || 0;
+        const marks = s.marks || 4;
+        const span = tier >= 3 ? 2.3 : (tier === 2 ? 2.1 : (tier === 1 ? 2.0 : 1.9));
+        const R = s.radius;
         ctx.save();
         ctx.translate(s.x, s.y);
-        ctx.rotate(s.angle - 0.28 + sweep);
-        // Polish P3: filled fan sector so the 90-degree claw arc and
-        // its direction read at a glance (visual only, range locked).
-        ctx.globalAlpha = 0.30 * a;
-        ctx.fillStyle = '#ff4757';
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, s.radius, -0.785, 0.785);
-        ctx.closePath();
-        ctx.fill();
-        // Three claw streaks at staggered radii.
-        ctx.strokeStyle = s.color;
-        ctx.shadowColor = s.color; ctx.shadowBlur = 14;
-        ctx.lineCap = 'round';
-        for (let k = 0; k < 3; k++) {
-          const rr = s.radius * (0.62 + k * 0.19);
-          ctx.globalAlpha = a * (0.95 - k * 0.18);
-          ctx.lineWidth = (8 - k * 1.6) * a + 1.6;
+        ctx.rotate(s.angle);
+        ctx.globalCompositeOperation = 'lighter';
+        const drawMark = (i, lag, alphaMul, layer) => {
+          const frac = marks === 1 ? 0.8 : 0.5 + (0.46 * i) / (marks - 1);
+          const rr0 = R * frac;
+          const stag = i * 0.09;
+          const head = dir * (-span / 2 + span * ease) - dir * lag
+            - dir * stag;
+          const tail = head - dir * span * 0.92 * Math.min(1, ease * 1.6);
+          const wMax = R * (tier >= 2 ? 0.125 : 0.11) * (1 - i * 0.07);
+          const N = 16;
           ctx.beginPath();
-          ctx.arc(0, 0, rr, -0.72 + k * 0.07, 0.72 - k * 0.04);
-          ctx.stroke();
+          for (let k = 0; k <= N; k++) {
+            const t = k / N;
+            const ang = tail + (head - tail) * t;
+            const prof = Math.pow(Math.sin(Math.PI * Math.min(1, 0.03 + t * 0.97)), 0.8);
+            const w = (wMax * prof * layer) / 2;
+            const rr = rr0 + R * 0.1 * t; // spiral outward as it rakes
+            const px = Math.cos(ang) * (rr + w), py = Math.sin(ang) * (rr + w);
+            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          for (let k = N; k >= 0; k--) {
+            const t = k / N;
+            const ang = tail + (head - tail) * t;
+            const prof = Math.pow(Math.sin(Math.PI * Math.min(1, 0.03 + t * 0.97)), 0.8);
+            const w = (wMax * prof * layer) / 2;
+            const rr = rr0 + R * 0.1 * t;
+            ctx.lineTo(Math.cos(ang) * (rr - w), Math.sin(ang) * (rr - w));
+          }
+          ctx.closePath();
+          ctx.globalAlpha = Math.max(0, fade * alphaMul);
+          ctx.fill();
+        };
+        // Ghost afterimages trailing the sweep.
+        ctx.fillStyle = s.color;
+        for (const lag of [0.42, 0.24]) {
+          for (let i = 0; i < marks; i++) {
+            drawMark(i, lag, lag > 0.3 ? 0.16 : 0.3, 0.9);
+          }
         }
-        // Bright leading edge.
-        ctx.globalAlpha = a;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3.4 * a + 0.8;
-        ctx.beginPath();
-        ctx.arc(0, 0, s.radius, 0.55, 0.785);
-        ctx.stroke();
+        // Blood-red glow underlay.
+        ctx.fillStyle = '#ff2a3c';
+        ctx.shadowColor = '#ff2a3c'; ctx.shadowBlur = 16;
+        for (let i = 0; i < marks; i++) drawMark(i, 0, 0.55, 1.5);
+        ctx.shadowBlur = 0;
+        // Form-colour body.
+        ctx.fillStyle = s.color;
+        for (let i = 0; i < marks; i++) drawMark(i, 0, 0.95, 1);
+        // Moon-white core.
+        ctx.fillStyle = '#ffffff';
+        for (let i = 0; i < marks; i++) drawMark(i, 0, 0.85, 0.3);
         ctx.restore();
       }
       for (const rg of engine.rings) {
@@ -55904,20 +56202,49 @@
         const t = 1 - rg.life / rg.maxLife;
         ctx.save();
         ctx.strokeStyle = rg.color;
-        ctx.globalAlpha = 1 - t;
-        ctx.lineWidth = 3;
+        ctx.globalAlpha = (1 - t) * (rg.alphaScale != null ? rg.alphaScale : 1);
+        ctx.lineWidth = rg.width || 3;
         ctx.beginPath();
-        ctx.arc(rg.x, rg.y, rg.radius * (0.3 + 0.7 * t), 0, Math.PI * 2);
+        // juice2 shockwave rings expand r0 -> radius ease-out;
+        // legacy rings keep the 0.3 -> 1.0 growth.
+        const rr = rg.r0 != null
+          ? rg.r0 + (rg.radius - rg.r0) * (1 - (1 - t) * (1 - t))
+          : rg.radius * (0.3 + 0.7 * t);
+        ctx.arc(rg.x, rg.y, rr, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
     }
 
     _drawParticles(ctx, engine) {
+      // juice2: speed-line streaks first (short segments trailing
+      // behind the velocity), batched by colour in one stroke each.
+      const streaks = new Map();
+      for (const pt of engine.particles) {
+        if (!pt.streak) continue;
+        if (!this._inView(pt.x, pt.y, 40)) continue;
+        let arr = streaks.get(pt.color);
+        if (!arr) { arr = []; streaks.set(pt.color, arr); }
+        arr.push(pt);
+      }
+      ctx.lineCap = 'round';
+      for (const [color, arr] of streaks) {
+        ctx.strokeStyle = color;
+        for (const pt of arr) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, pt.life / pt.maxLife)) * 0.9;
+          ctx.lineWidth = pt.size;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.y);
+          ctx.lineTo(pt.x - pt.vx * 0.035, pt.y - pt.vy * 0.035);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
       // P7: batch by (colour, alpha bucket) — one fill per bucket
       // instead of beginPath/fill/state churn per particle.
       const buckets = new Map();
       for (const pt of engine.particles) {
+        if (pt.streak) continue;
         if (!this._inView(pt.x, pt.y, 24)) { this._culledLastFrame++; continue; }
         const a = Math.max(0, Math.min(1, pt.life / pt.maxLife));
         const bucket = Math.min(7, (a * 8) | 0);
@@ -56657,7 +56984,34 @@
         }
         ctx.globalAlpha = fade;
         if (fx.tier === 'human') {
-          this._drawHumanSilhouette(ctx, w / 2, h * 0.52, Math.min(170, h * 0.27), fade);
+          // Juice pack climax (same 2.5s window, dual gate untouched):
+          // rotating light rays, a mid-window white flash peak, and
+          // the silhouette swelling slow-motion style as the pack
+          // condenses into human form.
+          const prog = 1 - k; // 0 -> 1 over the window
+          ctx.save();
+          ctx.translate(w / 2, h * 0.52);
+          ctx.globalAlpha = fade * 0.16;
+          ctx.fillStyle = '#f5d061';
+          const rayR = Math.max(w, h) * 0.62;
+          for (let ri = 0; ri < 12; ri++) {
+            const ra = prog * 1.4 + ri * (Math.PI / 6);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(ra - 0.045) * rayR, Math.sin(ra - 0.045) * rayR);
+            ctx.lineTo(Math.cos(ra + 0.045) * rayR, Math.sin(ra + 0.045) * rayR);
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+          const flashPeak = Math.exp(-Math.pow((prog - 0.45) / 0.16, 2));
+          ctx.save();
+          ctx.fillStyle = 'rgba(255,250,235,' + (0.55 * flashPeak * fade) + ')';
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+          ctx.globalAlpha = fade;
+          const swell = 0.72 + 0.5 * (prog * prog * (3 - 2 * prog));
+          this._drawHumanSilhouette(ctx, w / 2, h * 0.52,
+            Math.min(170, h * 0.27) * swell, fade);
         }
         ctx.textAlign = 'center';
         const fs = fx.tier === 'human' ? Math.min(58, Math.max(36, w * 0.1))
@@ -56746,7 +57100,63 @@
         ctx.fillText(JB.t('victoryRestart'), w / 2, h * 0.68 + 168);
         ctx.restore();
       }
-      if (engine.eliteNotice && engine.eliteNotice.timer > 0) {
+      if (engine.eliteNotice && engine.eliteNotice.timer > 0
+          && engine.eliteNotice.kind === 'spawn') {
+        // Juice pack: elite entrance warning — full-width dark band,
+        // big name, trait sub-line, pulsing direction arrow toward
+        // the live elite. Fades in fast, out over the last 0.5s.
+        const n = engine.eliteNotice;
+        const fadeIn = Math.min(1, ((n.max || 2.6) - n.timer) / 0.18);
+        const fadeOut = Math.min(1, n.timer / 0.5);
+        const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+        // Band sits below the top-left HUD box (bottom ~151px) even on
+        // short/square windows where h*0.14 would overlap it.
+        const bandH = 76, bandY = Math.max(h * 0.14, 164);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const bg = ctx.createLinearGradient(0, 0, w, 0);
+        bg.addColorStop(0, 'rgba(40,4,8,0)');
+        bg.addColorStop(0.18, 'rgba(40,4,8,0.82)');
+        bg.addColorStop(0.82, 'rgba(40,4,8,0.82)');
+        bg.addColorStop(1, 'rgba(40,4,8,0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, bandY, w, bandH);
+        ctx.fillStyle = n.color;
+        ctx.fillRect(w * 0.18, bandY, w * 0.64, 2);
+        ctx.fillRect(w * 0.18, bandY + bandH - 2, w * 0.64, 2);
+        ctx.textAlign = 'center';
+        ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 10;
+        ctx.font = '900 ' + Math.min(34, Math.max(24, w * 0.045)) + 'px "Noto Serif TC", serif';
+        ctx.fillStyle = n.color;
+        ctx.fillText('⚠ ' + (n.title || n.text), w / 2, bandY + 36);
+        ctx.font = 'bold 15px "Noto Serif TC", serif';
+        ctx.fillStyle = '#efe6d5';
+        ctx.fillText(n.sub || '', w / 2, bandY + 60);
+        ctx.shadowBlur = 0;
+        // Direction arrow: on a ring around screen centre, pointing
+        // from the wolf toward the live elite, pulsing.
+        const elite = engine.enemies.find((e) => e.elite);
+        if (elite) {
+          const ang = Math.atan2(elite.y - engine.player.y,
+            elite.x - engine.player.x);
+          const rr = Math.min(w, h) * 0.34;
+          const ax = w / 2 + Math.cos(ang) * rr;
+          const ay = h / 2 + Math.sin(ang) * rr;
+          const pulse = 1 + 0.18 * Math.sin(engine.time * 10);
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(ang);
+          ctx.scale(pulse, pulse);
+          ctx.fillStyle = n.color;
+          ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(20, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0);
+          ctx.lineTo(-10, 12); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (engine.eliteNotice && engine.eliteNotice.timer > 0) {
         // HUD slim: 18px top-centre pill, one line, never over the wolf.
         const n = engine.eliteNotice;
         ctx.save();
@@ -57065,6 +57475,11 @@
       this.shakeOffset = { x: 0, y: 0 };
       this.enemies = [];
       this.corpses = [];
+      this.pickups = []; // map pickups: magnet / potion
+      this._pickupSchedule = JB.CONFIG.PICKUP_MAGNET_TIMES.map(t => ({ t, kind: 'magnet' }))
+        .concat(JB.CONFIG.PICKUP_POTION_TIMES.map(t => ({ t, kind: 'potion' })))
+        .sort((a, b) => a.t - b.t);
+      this._pickupIdx = 0;
       this.playerProjectiles = [];
       this.enemyProjectiles = [];
       this.slashes = [];
@@ -57125,6 +57540,7 @@
         // C3/C7/C11/C12 timers and flags.
         cardLevels: {},
         echoTimer: 0, invulnTimer: 0, noHealTimer: 0, nimingUsed: false,
+        resumeInvulnTimer: 0, // juice pack: 0.5s grace after a modal closes
         moshiTimer: 12, moshiReady: false, moshiActive: false,
         attackLockoutTimer: 0, chaosArmed: false,
       };
@@ -57400,6 +57816,7 @@
       this._updateProjectiles(dt);
       this._updateEnemyProjectiles(dt);
       this._updateCorpses(dt);
+      this._updatePickups(dt);
       this._updateParticles(dt);
       this._updateCamera(rawDt);
     }
@@ -57521,6 +57938,7 @@
       // PR2 C3/C7/C12 timers (game-time seconds; paused states never call this).
       if ((p.echoTimer || 0) > 0) p.echoTimer = Math.max(0, p.echoTimer - dt);
       if ((p.invulnTimer || 0) > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      if ((p.resumeInvulnTimer || 0) > 0) p.resumeInvulnTimer = Math.max(0, p.resumeInvulnTimer - dt);
       if ((p.noHealTimer || 0) > 0) p.noHealTimer = Math.max(0, p.noHealTimer - dt);
       if ((p.attackLockoutTimer || 0) > 0) p.attackLockoutTimer = Math.max(0, p.attackLockoutTimer - dt);
       if (((p.cardLevels && p.cardLevels.c12) || 0) > 0 && !p.moshiReady) {
@@ -57731,12 +58149,22 @@
       });
       if (!e) return null;
       const tpl = JB.ENEMIES[typeId];
+      // Juice pack: elite entrance presence — warning banner data
+      // (kind/title/sub for the big band + direction arrow), screen
+      // shake, bigger spawn ring/burst. Stats/behaviour untouched.
       this.eliteNotice = {
         text: JB.t('eliteSpawn', { name: JB.locName(tpl), trait: JB.locName(JB.TRAITS[tpl.trait]) }),
-        color: tpl.accent, timer: 2.6,
+        kind: 'spawn', title: JB.locName(tpl), sub: JB.t('eliteWarnSub'),
+        color: tpl.accent, timer: 2.6, max: 2.6,
       };
-      this.spawnRing(e.x, e.y, 90, tpl.accent, 0.6);
-      this.spawnParticles(e.x, e.y, tpl.accent, 22, 190, 0.55);
+      this.addShake(0.35, 7);
+      // juice2: double ground shockwave — outer solid 4px ring and
+      // inner translucent 2px ring, both r 10 -> 180 in 0.45s.
+      this.spawnRing(e.x, e.y, 180, tpl.accent, 0.45, { r0: 10, width: 4 });
+      this.spawnRing(e.x, e.y, 180, '#ffffff', 0.45,
+        { r0: 10, width: 2, alphaScale: 0.45 });
+      this.spawnParticles(e.x, e.y, tpl.accent, 40, 260, 0.7);
+      this.spawnParticles(e.x, e.y, '#ffffff', 14, 180, 0.45);
       this.audio.playEliteSpawn(tpl.trait);
       return e;
     }
@@ -58001,6 +58429,12 @@
             color: '#c9a7ff', kind: 'shadowClaw', shadowIndex: sw.index,
           });
         }
+        // Claw-mark slash v2: shadow wolves rake a mini claw-mark
+        // toward close targets (visual only, damage unchanged).
+        if (Math.hypot(target.x - sw.x, target.y - sw.y) < 240) {
+          this.spawnSlash(sw.x, sw.y, atkAngle, 52, '#c9a7ff',
+            { tier: 0, marks: 3, dir: sw.index % 2 ? -1 : 1, life: 0.22 });
+        }
         this.shadowFireLog.push({
           wolf: sw.index, time: Math.round(this.time * 100) / 100,
           targetId: target.id, dmg: Math.round(dmg * 100) / 100,
@@ -58014,6 +58448,9 @@
       const p = this.player;
       // PR2 C7 九命妖狼: 1s invulnerability after the fate-defying save.
       if ((p.invulnTimer || 0) > 0) return;
+      // Juice pack: 0.5s grace after a level-up / trait modal closes,
+      // so resuming into a surrounding pack is not instant death.
+      if ((p.resumeInvulnTimer || 0) > 0) return;
       let dmg = rawDmg;
       if (this.time < JB.CONFIG.EARLY_DMG_HALVE_TIME) dmg *= 0.5;
       if (p.traits.includes('tiequ')) {
@@ -58076,10 +58513,16 @@
       if (enemy.ai === 'ranged' || enemy.ai === 'dasher' || enemy.ai === 'heavy') {
         enemy.hitSlowTimer = 0.12;
       }
-      this.spawnParticles(enemy.x, enemy.y, '#e8dcc8', 3, 90, 0.22);
+      // Juice pack: brighter hit sparks; crits burst gold.
+      this.spawnParticles(enemy.x, enemy.y, '#e8dcc8', 6, 140, 0.3);
+      this.spawnParticles(enemy.x, enemy.y, '#ffffff', 2, 110, 0.2);
+      if (isCrit) this.spawnParticles(enemy.x, enemy.y, '#f5d061', 10, 200, 0.4);
       if (isClaw) {
         this.spawnParticles(enemy.x, enemy.y, '#ffffff', 4, 150, 0.2);
         this.spawnParticles(enemy.x, enemy.y, '#ff4757', 4, 130, 0.24);
+        // Claw-mark slash v2: blood mist where the rake lands.
+        this.spawnParticles(enemy.x, enemy.y, '#c92a2a', 5, 90, 0.35);
+        this.spawnParticles(enemy.x, enemy.y, '#7a0e18', 3, 55, 0.45);
       }
       this.audio.playHit(!!enemy.elite, isCrit);
       if (isCrit) {
@@ -58157,11 +58600,19 @@
       this.spawnParticles(enemy.x, enemy.y, '#c92a2a', 8, 120, 0.4);
       if (enemy.elite && enemy.trait) {
         const td = JB.TRAITS[enemy.trait];
+        // Juice pack: elite death burst — shake, triple shockwave
+        // rings, dense trait-colour + white/gold sparks (visual only;
+        // shard qi total below is unchanged and exact).
+        this.addShake(0.3, 6);
         this.spawnRing(enemy.x, enemy.y, 110, td.color, 0.55);
-        this.spawnParticles(enemy.x, enemy.y, td.color, 26, 220, 0.6);
+        this.spawnRing(enemy.x, enemy.y, 185, td.color, 0.8);
+        this.spawnRing(enemy.x, enemy.y, 70, '#ffffff', 0.4);
+        this.spawnParticles(enemy.x, enemy.y, td.color, 48, 320, 0.8);
+        this.spawnParticles(enemy.x, enemy.y, '#f5d061', 20, 240, 0.65);
+        this.spawnParticles(enemy.x, enemy.y, '#ffffff', 16, 180, 0.45);
         this.eliteNotice = {
           text: JB.t('eliteDown', { name: JB.locName(enemy), trait: JB.locName(td) }),
-          color: td.color, timer: 2.6,
+          kind: 'down', color: td.color, timer: 2.6, max: 2.6,
         };
         this.audio.playLevelUpConfirm();
       }
@@ -58249,6 +58700,87 @@
           c.ctrlY = my + (dx / d) * side - 26;
         }
       }
+    }
+
+    // Map pickups: spawn at fixed sim times (schedule built in
+    // resetRun), 350-500px from the wolf at a random bearing,
+    // clamped inside the arena so they are always reachable.
+    // Runs only inside _update (playing, not transform freeze), so
+    // modals / comics / settlement never interact with pickups.
+    _updatePickups(dt) {
+      const p = this.player;
+      while (this._pickupIdx < this._pickupSchedule.length
+          && this.time >= this._pickupSchedule[this._pickupIdx].t) {
+        const s = this._pickupSchedule[this._pickupIdx++];
+        const a = Math.random() * Math.PI * 2;
+        const d = JB.CONFIG.PICKUP_DIST_MIN
+          + Math.random() * (JB.CONFIG.PICKUP_DIST_MAX - JB.CONFIG.PICKUP_DIST_MIN);
+        let x = p.x + Math.cos(a) * d;
+        let y = p.y + Math.sin(a) * d;
+        const rr = Math.hypot(x, y), maxR = JB.CONFIG.ARENA_RADIUS - 60;
+        if (rr > maxR) { x *= maxR / rr; y *= maxR / rr; }
+        this.pickups.push({ kind: s.kind, x, y, age: 0, seed: Math.random() * Math.PI * 2 });
+        this.spawnRing(x, y, 90, s.kind === 'magnet' ? '#1fa374' : '#c6922b', 0.6, { r0: 8, width: 3 });
+      }
+      for (let i = this.pickups.length - 1; i >= 0; i--) {
+        const pk = this.pickups[i];
+        pk.age += dt;
+        if (Math.hypot(p.x - pk.x, p.y - pk.y) > JB.CONFIG.PICKUP_RADIUS + p.radius) continue;
+        // Potion is never wasted: at/above 80% HP (or during the C7
+        // no-heal window) walking over it leaves it on the field.
+        if (pk.kind === 'potion' && (p.hp >= p.maxHp * JB.CONFIG.POTION_HP_GATE
+            || (p.noHealTimer || 0) > 0)) continue;
+        this.pickups.splice(i, 1);
+        if (pk.kind === 'magnet') this._triggerMagnet(pk);
+        else this._drinkPotion(pk);
+      }
+    }
+
+    // Magnet: every crystal on the field flies to the wolf and
+    // settles through the normal _finishDevour path (same妖力,
+    // combo, heal and trait rules — nothing re-priced here).
+    _triggerMagnet(pk) {
+      const p = this.player;
+      let n = 0;
+      for (const c of this.corpses) {
+        if (c.flying) continue;
+        const dist = Math.hypot(p.x - c.x, p.y - c.y);
+        c.flying = true;
+        c.flyT = 0;
+        c.trail = [{ x: c.x, y: c.y }];
+        c.fromX = c.x; c.fromY = c.y;
+        c.flyDur = Math.max(0.35, Math.min(1.0, 0.3 + dist / 1400));
+        const mx = (c.x + p.x) / 2, my = (c.y + p.y) / 2;
+        const dx = p.x - c.x, dy = p.y - c.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const side = (c.seed > Math.PI ? 1 : -1) * Math.min(70, d * 0.38);
+        c.ctrlX = mx + (-dy / d) * side;
+        c.ctrlY = my + (dx / d) * side - 26;
+        n++;
+      }
+      this.spawnRing(p.x, p.y, 220, '#1fa374', 0.7, { r0: 20, width: 4 });
+      this.spawnRing(pk.x, pk.y, 120, '#f6e8b1', 0.5, { r0: 10, width: 3 });
+      this.spawnParticles(pk.x, pk.y, '#1fa374', 26, 240, 0.6);
+      this.spawnParticles(pk.x, pk.y, '#f6e8b1', 14, 170, 0.5);
+      this.floatingTexts.push({
+        x: p.x, y: p.y - 52 * p.scale, text: JB.t('magnetFloat'),
+        color: '#7fe8c3', size: 19, alpha: 0.95, life: 1.1, maxLife: 1.1,
+      });
+      this.audio.playLevelUpConfirm();
+      return n;
+    }
+
+    _drinkPotion(pk) {
+      const p = this.player;
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * JB.CONFIG.POTION_HEAL_PCT);
+      this.spawnRing(p.x, p.y, 130, '#c81919', 0.6, { r0: 16, width: 4 });
+      this.spawnParticles(p.x, p.y, '#ff5a4d', 24, 200, 0.6);
+      this.spawnParticles(p.x, p.y, '#f5d061', 14, 150, 0.55);
+      this.floatingTexts.push({
+        x: p.x, y: p.y - 52 * p.scale, text: JB.t('potionFloat'),
+        color: '#ffb3a7', size: 19, alpha: 0.95, life: 1.1, maxLife: 1.1,
+      });
+      this.audio.playDevour(p.combo, 'combo');
     }
 
     _finishDevour(c) {
@@ -58400,6 +58932,12 @@
       if (this.ui.onStateChange) this.ui.onStateChange(this.state);
     }
 
+    // Juice pack: modal-close grace (see damagePlayer). Visual cue is
+    // the gold ring in Renderer._drawPlayer; distinct from C7's banner.
+    _grantResumeGrace() {
+      this.player.resumeInvulnTimer = 0.5;
+    }
+
     pickTraitChoice(index) {
       if (this.state !== 'trait' || this.traitPhase !== 'choose'
           || !this.pendingTraitChoices) return;
@@ -58411,6 +58949,7 @@
       if (p.traits.length < this.traitSlotCount()) {
         this.traitPhase = null;
         p.traits.push(traitId);
+        this._grantResumeGrace();
         this.state = 'playing';
         this._lastTs = performance.now();
         this._devourFxEvent = 0;
@@ -58456,6 +58995,7 @@
       this.pendingTrait = null;
       this.pendingTraitChoices = null;
       this.traitPhase = null;
+      this._grantResumeGrace();
       this.state = 'playing';
       this._lastTs = performance.now();
       this._devourFxEvent = 0;
@@ -58469,6 +59009,7 @@
       this.pendingTrait = null;
       this.pendingTraitChoices = null;
       this.traitPhase = null;
+      this._grantResumeGrace();
       this.state = 'playing';
       this._lastTs = performance.now();
       this.floatingTexts.push({
@@ -58554,15 +59095,22 @@
         this.transformBannerTimer = fxDur;
         this.transformBannerText = JB.locBanner(lvData);
         this.addShake(0.22, 5);
+        // Juice pack: evolution shockwave — layered expanding rings
+        // + denser burst (visual only, no knockback, no stats).
         this.spawnRing(p.x, p.y, 170, '#d4a948', 0.6);
-        this.spawnParticles(p.x, p.y, '#c92a2a', 34, 250, 0.7);
+        this.spawnRing(p.x, p.y, 280, '#f5d061', 0.85);
+        this.spawnRing(p.x, p.y, 105, '#ffffff', 0.45);
+        this.spawnParticles(p.x, p.y, '#c92a2a', 44, 300, 0.8);
+        this.spawnParticles(p.x, p.y, '#f5d061', 24, 220, 0.7);
         // Lv10 already sounded the human chord above; roaring as well
         // stacked two loudest-layer sounds in one frame.
         if (p.level < JB.LEVELS.length) this.audio.playTransformRoar(p.level);
         this.audio.setMusicState(p.level);
       } else {
         this.spawnRing(p.x, p.y, 110, '#38b87c', 0.45);
-        this.spawnParticles(p.x, p.y, '#52e3a4', 16, 170, 0.45);
+        this.spawnRing(p.x, p.y, 190, '#52e3a4', 0.65);
+        this.spawnParticles(p.x, p.y, '#52e3a4', 26, 220, 0.55);
+        this.spawnParticles(p.x, p.y, '#ffffff', 10, 150, 0.4);
       }
       this.pendingLevelUps += 1;
       // Choice modal opens after the freeze (see _update).
@@ -58653,6 +59201,7 @@
       if (this.pendingLevelUps > 0) {
         this._openNextLevelUp();
       } else {
+        this._grantResumeGrace();
         this.state = 'playing';
         this._lastTs = performance.now();
         if (this.ui.onStateChange) this.ui.onStateChange(this.state);
@@ -58666,7 +59215,10 @@
         pr.x += pr.vx * dt;
         pr.y += pr.vy * dt;
         if (this._trailParticlesThisFrame && this.particles.length < 420) {
-          this.spawnParticles(pr.x, pr.y, pr.color, 1, 12, 0.18);
+          // Juice pack: denser, longer barrage trails (visual only;
+          // particle cap and the 420 trail-shed gate are unchanged).
+          this.spawnParticles(pr.x, pr.y, pr.color, 2, 16, 0.3);
+          if (Math.random() < 0.35) this.spawnParticles(pr.x, pr.y, '#f5d061', 1, 22, 0.24);
           if (pr.traitFire) this.spawnParticles(pr.x, pr.y, '#ffb37a', 2, 34, 0.3);
           if (pr.traitThunder) this.spawnParticles(pr.x, pr.y, '#b26bff', 2, 34, 0.3);
         }
@@ -58818,14 +59370,42 @@
 
     spawnPlayerProjectile(cfg) {
       this.playerProjectiles.push(cfg);
+      // Juice pack: muzzle spark at the firing head (visual only).
+      if (this._trailParticlesThisFrame && this.particles.length < 420) {
+        this.spawnParticles(cfg.x, cfg.y, cfg.color || '#f5d061', 2, 60, 0.2);
+      }
     }
 
-    spawnSlash(x, y, angle, radius, color) {
-      this.slashes.push({ x, y, angle, radius, color, life: 0.22, maxLife: 0.22 });
+    spawnSlash(x, y, angle, radius, color, opts) {
+      const o = opts || {};
+      const life = o.life || 0.3;
+      this.slashes.push({ x, y, angle, radius, color, life, maxLife: life,
+        tier: o.tier || 0, marks: o.marks || 4, dir: o.dir || 1 });
+      if (this.slashes.length > 24) this.slashes.splice(0, this.slashes.length - 24);
     }
 
-    spawnRing(x, y, radius, color, dur) {
-      this.rings.push({ x, y, radius, color, life: dur, maxLife: dur });
+    spawnRing(x, y, radius, color, dur, opts) {
+      const o = opts || {};
+      this.rings.push({ x, y, radius, color, life: dur, maxLife: dur,
+        r0: o.r0, width: o.width, alphaScale: o.alphaScale });
+    }
+
+    // juice2: claw hit speed-line streaks. Directional fast particles
+    // drawn as short line segments (see Renderer._drawParticles);
+    // shares the MAX_PARTICLES budget with every other particle.
+    spawnHitStreaks(x, y, angle, color, count) {
+      const budget = JB.CONFIG.MAX_PARTICLES - this.particles.length;
+      const n = Math.min(count, Math.max(0, budget));
+      for (let i = 0; i < n; i++) {
+        const a = angle + (Math.random() - 0.5) * (Math.PI / 180) * 50;
+        const sp = 420 + Math.random() * 380;
+        const life = 0.16 + Math.random() * 0.1;
+        this.particles.push({
+          x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          color, size: 1.6 + Math.random() * 1.2,
+          life, maxLife: life, streak: true,
+        });
+      }
     }
 
     // Devour FX particles: charged to a per-rendered-frame budget shared
@@ -58924,6 +59504,7 @@
         moshiReady: !!p.moshiReady,
         moshiTimer: Math.round((p.moshiTimer || 0) * 100) / 100,
         invulnTimer: Math.round((p.invulnTimer || 0) * 100) / 100,
+        resumeInvulnTimer: Math.round((p.resumeInvulnTimer || 0) * 100) / 100,
         noHealTimer: Math.round((p.noHealTimer || 0) * 100) / 100,
         traitFlash: this.traitFlash ? this.traitFlash.text : null,
         traitFlashTimer: this.traitFlash ? Math.round(this.traitFlash.timer * 100) / 100 : 0,
@@ -59029,11 +59610,13 @@
       else if (state === 'victory') { els.hud.classList.add('hidden'); }
     },
     onTestSpeedChange: function (speed) {
+      // Juice pack: dev test speed (F1-F4) stays functional for
+      // testing but is never displayed — the shipped game shows no
+      // test-speed label at any speed.
       var el = document.getElementById('testSpeed');
-      el.textContent = 'TEST SPEED ' + speed + 'x';
-      // 1x is the formal presentation speed: label hidden. Only 2x/3x/4x show.
-      el.classList.toggle('hidden', speed === 1);
+      if (el) { el.textContent = ''; el.classList.add('hidden'); }
     },
+    onAudioChange: function (muted) { syncMuteBtn(muted); },
     onLoopGuard: function (show) {
       // S1 watchdog overlay: shown only when the rAF loop has stalled
       // for >2s while playing. Hiding is handled by hideAll() too.
@@ -59230,6 +59813,26 @@
         '<div>' + bestLine + '</div>';
     }
   });
+  // Juice pack: visible mute button, kept in sync with the M key
+  // through the engine's onAudioChange callback.
+  var btnMute = document.getElementById('btnMute');
+  function syncMuteBtn(muted) {
+    if (!btnMute) return;
+    var label = JB.t(muted ? 'unmuteLabel' : 'muteLabel') + ' (M)';
+    btnMute.textContent = (muted ? '🔇 ' : '🔊 ') + JB.t(muted ? 'unmuteLabel' : 'muteLabel');
+    btnMute.title = label;
+    btnMute.setAttribute('aria-label', label);
+    btnMute.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  }
+  if (btnMute) {
+    btnMute.addEventListener('click', function (ev) {
+      engine.audio.unlock();
+      var muted = engine.audio.toggleMute();
+      syncMuteBtn(muted);
+      if (ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
+    });
+  }
+  syncMuteBtn(engine.audio.muted);
   engine.isTouch = isTouch;
   window.__jiubian = engine;
   window.__JB_STATS__ = function () { return engine.getStats(); };
@@ -59272,6 +59875,7 @@
     set('btnRestart', JB.t('btnRestart'));
     set('endTitle', JB.t('endTitle'));
     set('btnRetry', JB.t('btnRetry'));
+    if (typeof syncMuteBtn === 'function') syncMuteBtn(engine.audio.muted);
     var cv = document.getElementById('gameCanvas');
     if (cv) cv.setAttribute('aria-label', JB.t('ariaCanvas'));
     // HUD dynamic lines refresh on the next frame; force the cached
