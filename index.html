@@ -152,6 +152,16 @@
   </div>
 </div>
 
+<div id="loopGuardModal" class="modal-overlay hidden">
+  <div class="panel">
+    <div class="modal-title">遊戲卡住了</div>
+    <div class="modal-sub">畫面已停頓超過 2 秒。<br/>按「繼續遊戲」即可恢復。</div>
+    <div class="row">
+      <button id="btnLoopGuardResume" class="btn">繼續遊戲</button>
+    </div>
+  </div>
+</div>
+
 <div id="endScreen" class="screen hidden">
   <h1 class="title" style="font-size:34px;">倒下</h1>
   <div id="endStats" class="stats"></div>
@@ -56029,6 +56039,14 @@
         if (!this._inView(e.x, e.y, e.radius * 3 + 70)) { this._culledLastFrame++; continue; }
         ctx.save();
         ctx.translate(e.x, e.y);
+        // Human scale (2026-12-11, user verdict: all ren x2.0):
+        // whole enemy draw call scales uniformly (sprite, shadow,
+        // identity ring, elite aura, procedural body). Beasts
+        // untouched. Purely visual: e.radius / collision / AI
+        // unchanged. Nameplates + folk marker are drawn after the
+        // restore below, in absolute coords, so text size is not
+        // scaled.
+        if (JB.FOLK[e.typeId] === 'ren') ctx.scale(2.0, 2.0);
         if (e.elite === 'flame') {
           // Red-orange aura + flickering flame tongues (not a scaled mob).
           const flick = 1 + Math.sin(engine.time * 11 + e.id) * 0.12;
@@ -56536,7 +56554,10 @@
       ctx.save();
       ctx.translate(p.x, p.y);
       const pulse = 1 + Math.max(-0.012, Math.min(JB.CONFIG.DEVOUR_PULSE_MAX, p.pulseOffset || 0));
-      const level = Math.max(1, Math.min(10, p.level));
+      // Finite guard（Lv3→Lv4 freeze 根因，2026-12-11）：p.level 變咗
+      // 非有限值會毒死下面所有按等級查表嘅嘢（looks／shape／O 全部
+      // 用 level-1 做 index）。正常情況下永遠唔會觸發。
+      const level = Math.max(1, Math.min(10, Number.isFinite(p.level) ? p.level : 1));
       // Character core v1: Lv1 drawn ~1.5x larger again than the
       // readability pass (2.15 -> 3.0) so the wolf reads at normal
       // camera; crystals/projectiles draw above the player.
@@ -56559,11 +56580,37 @@
       // r still rises Lv5 82 -> Lv6 86 -> Lv7 90 -> Lv8 94 (at scale).
       // Lv9 scale equals Lv8, so the multiplier rises again (wolf-king
       // weight, r ~99); Lv10 human form r ~102 feeds the human rig.
-      const r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse
-        * [2.0, 2.0, 2.0, 3.3, 3.42, 3.3, 3.15, 3.02, 3.18, 3.3][level - 1];
+      // 2026-12-11 wolf-size verdict (user playtest, second time the
+      // wolf read too big; Lv9 suspected ~50% of screen): Lv1-3 x0.75,
+      // Lv4-9 x0.33, Lv10 human form unchanged. 2026-12-11 15:02 user
+      // verdict on the scaled build ("好好多", Lv4-9 33% accepted):
+      // Lv1-3 shrink another 25% to 75% of the scaled size, i.e.
+      // x0.5625 (0.75 x 0.75); Lv4-9 stay x0.33. Pure visual: sizeK
+      // feeds _drawPlayer's r alone (sprite width r*5.15, geometric
+      // body, ground shadow, trait rings, claw-arc visuals);
+      // LEVELS.scale, p.radius (=17), collision, devour radius, claw
+      // range (120px), barrage origin (headTips uses its own 17*scale
+      // r) are untouched. Shadow wolves draw with their own fixed
+      // r=29, also untouched. Known trade-off: Lv3 -> Lv4 now shrinks
+      // (r 30.4 -> 24.0) instead of growing; it lands on the transform
+      // freeze + banner.
+      const sizeK = level <= 3 ? 0.5625 : (level <= 9 ? 0.33 : 1);
+      let r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse
+        * [2.0, 2.0, 2.0, 3.3, 3.42, 3.3, 3.15, 3.02, 3.18, 3.3][level - 1] * sizeK;
+      // Finite guard（Lv3→Lv4 freeze 根因，2026-12-11）：畫身半徑變
+      // 咗非有限值（毒死咗嘅 scale／pulse）會令下面每一個漸變都
+      // throw。跌返去呢個等級嘅基礎半徑，畫面只係一幀細啲。
+      if (!Number.isFinite(r) || r <= 0) {
+        r = 17 * [2.0, 2.0, 2.0, 3.3, 3.42, 3.3, 3.15, 3.02, 3.18, 3.3][level - 1];
+      }
       const mod = JB.modulesForLevel(level);
       const gNode = JB.growthNode(level, p.xp);
-      const t = engine.time;
+      // Finite guard（Lv3→Lv4 freeze 根因，2026-12-11）：engine.time
+      // 一旦變咗非有限值，下面所有 sin(t * ...) 都會毒死尾巴座標，
+      // 再喺尾巴漸變嗰度 throw。用返上一次見到嘅好時間，唔好等佢毒
+      // 入去；time 本身由 _loop 嘅 rawDt guard 守住唔再變壞。
+      const t = Number.isFinite(engine.time) ? engine.time : (this._lastGoodT || 0);
+      this._lastGoodT = t;
       // Anchor looks, locked palette only. Lv1-3 frost cub, Lv4-5 ink/
       // blood moon-devourer, Lv6-7 ink with jade/blood dual accents,
       // Lv8-9 ink/purple/gold, Lv10 moon-gold human.
@@ -57570,7 +57617,11 @@
           bodyLag: 0, tailLag: 0, parts: [],
         });
         let dtv = Math.min(0.05, Math.max(0, t - rig.prevT));
-        if (dtv === 0) dtv = 1 / 60;
+        // Finite guard（Lv3→Lv4 freeze 根因，2026-12-11）：Math.max／
+        // min 唔會過濾 NaN；一個 NaN dtv 會毒死 lean／stepPh／bodyAng，
+        // 再經 sway 毒死尾巴漸變。dtv === 0 本來已經跌返 1/60，NaN
+        // 都要同樣處理。
+        if (!Number.isFinite(dtv) || dtv === 0) dtv = 1 / 60;
         rig.prevT = t;
         // Trunk follows facing with lag: shortest-arc, rate-limited,
         // so turns swing the body instead of snapping the sprite.
@@ -57650,7 +57701,15 @@
           if (level >= 6) {
             ctx.fillStyle = k === 2 && !hurtFlash ? O.tailTip : furMid;
           } else {
-            const tg = ctx.createLinearGradient(x0, y0 - w0, x0, y0 + w0);
+            // Finite guard（Lv3→Lv4 freeze 根因，2026-12-11，呢度就係
+            // 嗰個 throw 點）：尾巴座標任何一個變咗非有限值，
+            // createLinearGradient 就會 throw 殺死個 loop。上面幾層
+            // guard 正常情況下已經擋晒，呢度係最後防線——用 0 代替，
+            // 嗰節尾巴只係一幀唔上色，唔會死 game。
+            const gx0 = Number.isFinite(x0) ? x0 : 0;
+            const gy0 = Number.isFinite(y0) ? y0 : 0;
+            const gw0 = Number.isFinite(w0) ? w0 : 0;
+            const tg = ctx.createLinearGradient(gx0, gy0 - gw0, gx0, gy0 + gw0);
             tg.addColorStop(0, furLight);
             tg.addColorStop(0.55, k === 2 && !hurtFlash ? O.tailTip : furMid);
             tg.addColorStop(1, furDark);
@@ -59483,6 +59542,17 @@
       this.mouse = { down: false, x: 0, y: 0 };
       this._rafId = null;
       this._lastTs = 0;
+      // S1 loop guard (defensive only — no gameplay values):
+      // heartbeat updated on every _loop beat; the watchdog below
+      // fires when rAF stops while the game is playing.
+      this._lastLoopBeat = 0;
+      this._loopGuardTrips = 0; // times the _loop try/catch caught an exception
+      this._lastLoopError = null; // last caught error object (diagnostics)
+      this._lastLoopErrorAt = 0;
+      this._loopGuardLastLogAt = 0;
+      this._loopGuardShown = false;
+      // Watchdog: 500ms tick; fires only while playing + tab visible.
+      this._watchdogTimer = setInterval(() => this._watchdogTick(), 500);
       this._nextId = 1;
 
       const params = new URLSearchParams(global.location.search);
@@ -59730,8 +59800,19 @@
     }
 
     _loop(ts) {
-      const rawDt = Math.min(0.05, Math.max(0.001, (ts - this._lastTs) / 1000));
-      this._lastTs = ts;
+      try {
+        // S1 loop guard: heartbeat for the watchdog — updated on every
+        // beat, before the body below, so a stall is always detectable.
+        this._lastLoopBeat = performance.now();
+        // Finite guard（Lv3→Lv4 freeze 根因，2026-12-11）：Math.max／
+        // Math.min 唔會過濾 NaN——如果 (ts - _lastTs) 出咗 NaN（例如
+        // _lastTs 未初始化），rawDt 會變 NaN，跟住 engine.time 成個
+        // 變 NaN，再經 _drawPlayer 啲 sin() 毒死尾巴漸變，throw 出嚟
+        // 殺死個 loop。一個壞 timestamp 只係值一幀 1/60 秒。
+        let rawDt = (ts - this._lastTs) / 1000;
+        if (!Number.isFinite(rawDt)) rawDt = 1 / 60;
+        rawDt = Math.min(0.05, Math.max(0.001, rawDt));
+        this._lastTs = ts;
 
       if (this.autoPilot && this.state === 'levelup') {
         this.autoPickTimer += rawDt;
@@ -59780,7 +59861,59 @@
         this.renderer.render(this);
       }
 
-      this._rafId = requestAnimationFrame((nextTs) => this._loop(nextTs));
+      } catch (err) {
+        // S1 loop guard: one uncaught exception must never again
+        // permanently kill the game. Count it, keep it for diagnosis,
+        // log it (throttled to 1/s so a per-frame throw cannot spam
+        // the console), and let the finally below schedule the next
+        // frame so the loop survives.
+        this._loopGuardTrips += 1;
+        this._lastLoopError = err;
+        this._lastLoopErrorAt = Date.now();
+        const _now = performance.now();
+        if (_now - this._loopGuardLastLogAt > 1000) {
+          this._loopGuardLastLogAt = _now;
+          try { console.error('[九變] 主循環出錯（第 ' + this._loopGuardTrips + ' 次），已自動恢復：', err); } catch (e2) { /* 記錄失敗都唔可以殺死 loop */ }
+        }
+      } finally {
+        this._rafId = requestAnimationFrame((nextTs) => this._loop(nextTs));
+      }
+    }
+
+    // S1 watchdog: rAF 停擺超過 2 秒（playing 狀態、可見分頁）就出
+    // 「遊戲卡住」overlay，等玩家可以手動恢復。Hidden tab 唔計
+    // （瀏覽器本身會停 rAF），所以唔會有誤報。
+    _watchdogTick() {
+      if (this.state !== 'playing') {
+        if (this._loopGuardShown) {
+          this._loopGuardShown = false;
+          if (this.ui.onLoopGuard) this.ui.onLoopGuard(false);
+        }
+        return;
+      }
+      if (document.visibilityState !== 'visible') {
+        // Tab hidden: rAF is throttled by the browser, not stalled.
+        this._lastLoopBeat = performance.now();
+        return;
+      }
+      if (this._loopGuardShown) return;
+      if (performance.now() - this._lastLoopBeat > 2000) {
+        this._loopGuardShown = true;
+        if (this.ui.onLoopGuard) this.ui.onLoopGuard(true);
+      }
+    }
+
+    // S1: restart the rAF loop after a watchdog stall. Cancels any
+    // stale rAF id first, so a false positive can never double-run
+    // the game.
+    resumeLoopGuard() {
+      if (this._rafId) { try { cancelAnimationFrame(this._rafId); } catch (e) { /* ignore */ } }
+      this._rafId = null;
+      this._lastTs = performance.now();
+      this._lastLoopBeat = performance.now();
+      this._loopGuardShown = false;
+      if (this.ui.onLoopGuard) this.ui.onLoopGuard(false);
+      this._rafId = requestAnimationFrame((ts) => this._loop(ts));
     }
 
     _update(rawDt) {
@@ -61032,6 +61165,9 @@
     // Scripted-play / acceptance hook.
     getStats() {
       const p = this.player;
+      // S1 loop guard diagnostics (probe-visible, no gameplay effect).
+      let loopErrMsg = null;
+      try { loopErrMsg = this._lastLoopError ? String(this._lastLoopError.message || this._lastLoopError) : null; } catch (e) { loopErrMsg = 'unreadable'; }
       return {
         state: this.state, time: Math.round(this.time * 10) / 10,
         level: p.level, form: this.charDef.forms[p.formIndex],
@@ -61083,6 +61219,12 @@
         audio: this.audio.audioStats(),
         background: this.renderer._bgStats || null,
         perf: this._perfStats(),
+        // S1 loop guard state.
+        loopGuardTrips: this._loopGuardTrips,
+        loopGuardLastError: loopErrMsg,
+        loopGuardLastErrorAt: this._lastLoopErrorAt,
+        loopGuardWatchdogShown: this._loopGuardShown,
+        loopGuardBeatAgeMs: Math.round(performance.now() - this._lastLoopBeat),
       };
     }
 
@@ -61128,6 +61270,7 @@
     levelUp: document.getElementById('levelUpModal'),
     trait: document.getElementById('traitModal'),
     pause: document.getElementById('pauseModal'),
+    loopGuard: document.getElementById('loopGuardModal'),
     end: document.getElementById('endScreen')
   };
   function fmtTime(sec) {
@@ -61139,6 +61282,7 @@
     els.levelUp.classList.add('hidden');
     els.trait.classList.add('hidden');
     els.pause.classList.add('hidden');
+    els.loopGuard.classList.add('hidden');
     els.end.classList.add('hidden');
   }
   // HUD slim: touch devices (mobile) get the drag hint and a time-only
@@ -61166,6 +61310,12 @@
       el.textContent = 'TEST SPEED ' + speed + 'x';
       // 1x is the formal presentation speed: label hidden. Only 2x/3x/4x show.
       el.classList.toggle('hidden', speed === 1);
+    },
+    onLoopGuard: function (show) {
+      // S1 watchdog overlay: shown only when the rAF loop has stalled
+      // for >2s while playing. Hiding is handled by hideAll() too.
+      var el = document.getElementById('loopGuardModal');
+      el.classList.toggle('hidden', !show);
     },
     onHudUpdate: function (eng) {
       // P7: elements cached once; DOM writes only on value change
@@ -61315,6 +61465,7 @@
   wireButton('btnRetry', function () { engine.startRun('wolf'); });
   wireButton('btnResume', function () { engine.togglePause(); });
   wireButton('btnRestart', function () { engine.startRun('wolf'); });
+  wireButton('btnLoopGuardResume', function () { engine.resumeLoopGuard(); });
 
   if (engine.autoPilot) engine.startRun('wolf');
 })();
