@@ -107,9 +107,10 @@
 <canvas id="gameCanvas" aria-label="九變核心戰鬥場景"></canvas>
 
 <div id="startScreen" class="screen">
-  <h1 class="title">九變</h1>
-  <div class="sub">走位追獵 · 吞噬血肉晶核 · 食到變身<br/>WASD / 方向鍵移動（或按住拖動）· 1/2/3 揀升級</div>
+  <h1 class="title" id="gameTitle">九變</h1>
+  <div class="sub" id="startSub">走位追獵 · 吞噬血肉晶核 · 食到變身<br/>WASD / 方向鍵移動（或按住拖動）· 1/2/3 揀升級</div>
   <button id="btnStart" class="btn">開始狩獵</button>
+  <button id="btnLang" class="btn btn-ghost">English</button>
 </div>
 
 <div id="hud" class="hidden">
@@ -130,8 +131,8 @@
 </div>
 
 <div id="levelUpModal" class="modal-overlay hidden">
-  <div class="modal-title">擇一演化</div>
-  <div class="modal-sub">按 1 / 2 / 3 或點擊</div>
+  <div class="modal-title" id="levelUpTitle">擇一演化</div>
+  <div class="modal-sub" id="levelUpSub">按 1 / 2 / 3 或點擊</div>
   <div id="cardsRow" class="cards-row"></div>
 </div>
 
@@ -144,7 +145,7 @@
 
 <div id="pauseModal" class="modal-overlay hidden">
   <div class="panel">
-    <div class="modal-title">暫停</div>
+    <div class="modal-title" id="pauseTitle">暫停</div>
     <div class="row" style="margin-top:18px;">
       <button id="btnResume" class="btn">繼續 (Esc)</button>
       <button id="btnRestart" class="btn btn-ghost">重開 (R)</button>
@@ -163,7 +164,7 @@
 </div>
 
 <div id="endScreen" class="screen hidden">
-  <h1 class="title" style="font-size:34px;">倒下</h1>
+  <h1 class="title" id="endTitle" style="font-size:34px;">倒下</h1>
   <div id="endStats" class="stats"></div>
   <button id="btnRetry" class="btn">再嚟一局 (Enter)</button>
 </div>
@@ -254,17 +255,116 @@
     ELITE_INTERVAL_MAX: 30, // P8: was 34
   };
 
+
+  // PR2 content pack: i18n. Default Traditional Chinese (written form);
+  // English for every user-visible string. Language toggles only on the
+  // start screen; persisted in localStorage. JB.t(key, vars) supports
+  // {name}/{n}/{s}/{v}/{t}/{cur}/{max}/{level}/{form}/{keys}/{trait}
+  // placeholders. Code comments stay Chinese-only (not user-visible).
+  JB.I18N = {
+    zh: {
+      title: '九變', ariaCanvas: '九變核心戰鬥場景',
+      startSub: '走位追獵 · 吞噬血肉晶核 · 食到變身<br/>WASD / 方向鍵移動（或按住拖動）· 1/2/3 揀升級',
+      btnStart: '開始狩獵', levelUpTitle: '擇一演化', levelUpSub: '按 1 / 2 / 3 或點擊',
+      traitTitle: '吞噬特性', traitSubFull: '特性槽已滿 · 按 {keys} 替換 · Esc 放棄',
+      pauseTitle: '暫停', btnResume: '繼續 (Esc)', btnRestart: '重開 (R)',
+      endTitle: '倒下', btnRetry: '再嚟一局 (Enter)',
+      xpLabel: '妖力', devourLabel: '吞噬：', devourMid: ' · 吞噬 ',
+      comboLabel: '連食 x', packWolves: '影狼 x', packLeft: '剩 {s} 秒',
+      packDone: '已滿 30 秒', levelSuffix: '{n} 級', traitLabel: '特性 · ',
+      traitOwned: '已擁有「{name}」，不疊加', traitGain: '獲得特性「{name}」',
+      traitReplace: '替換為「{name}」', traitDiscard: '放棄「{name}」',
+      traitTitleWith: '吞噬特性「{name}」', traitSlot: '替換槽 {n}', traitOld: '舊：',
+      eliteSpawn: '⚠ {name}出現 · 吞噬得「{trait}」',
+      eliteDown: '{name}倒下 · 得特性「{trait}」',
+      xpGain: '+{v} 妖力', clawFirst: '爪擊！', comicSkip: '按任意鍵或點擊跳過',
+      victoryTitle: '《九變》', victoryForm: '勝利 · {form}',
+      victoryDevour: '吞噬：{n}', victoryCombo: '最高連食：x{n}',
+      victoryTime: '遊戲時間：{t}', victoryRestart: '按 Enter 重新開始',
+      hintTouch: '拖動移動 · 靠近敵人自動爪擊',
+      hintKeys: 'WASD / 方向鍵移動 · 靠近敵人自動爪擊',
+      hintDevour: '走近血肉晶核吞噬 · 食得越多，狼越大',
+      endForm: '形態：{form}（{level} 級）',
+      endDevour: '吞噬：{n} · 最高連食：x{m}', endTime: '用時：{t}',
+      nimingBanner: '九命妖狼！', nimingFloat: '九命妖狼！致命傷豁免',
+      chaosFloat: '攻擊中斷！', cardLevel: 'Lv {cur}/{max}',
+      comicOpeningTitle: '九變 · 開局',
+      comicOpening: ['暴雨血月，白狼幼崽出世。', '族長宣告：此子可化形為人。', '第一次吞噬，妖力入體。'],
+      comicLv9Title: '群狼妖',
+      comicLv9: ['妖力爆發，三首撕裂分裂。', '六隻影狼，血霧中現身。', '狼群仰天咆哮，森林崩裂。'],
+      comicLv10Title: '化形為人',
+      comicLv10: ['雷劫之下，狼群浴血。', '群狼合一，凝聚人形。', '化形為人，九變功成。'],
+    },
+    en: {
+      title: 'Nine Changes', ariaCanvas: 'Nine Changes — core combat scene',
+      startSub: 'Hunt by movement · Devour flesh crystals · Eat to transform<br/>WASD / Arrow keys to move (or press and drag) · Press 1 / 2 / 3 to pick an upgrade',
+      btnStart: 'Start the Hunt', levelUpTitle: 'Choose One Evolution', levelUpSub: 'Press 1 / 2 / 3 or click',
+      traitTitle: 'Devour Trait', traitSubFull: 'Trait slots full · Press {keys} to replace · Esc to discard',
+      pauseTitle: 'Paused', btnResume: 'Resume (Esc)', btnRestart: 'Restart (R)',
+      endTitle: 'Fallen', btnRetry: 'Play Again (Enter)',
+      xpLabel: 'Demon Qi', devourLabel: 'Devoured: ', devourMid: ' · Devoured ',
+      comboLabel: 'Combo x', packWolves: 'Shadow wolves x', packLeft: '{s}s left',
+      packDone: '30s complete', levelSuffix: 'Lv {n}', traitLabel: 'Trait · ',
+      traitOwned: 'Already have "{name}" — does not stack', traitGain: 'Trait gained: "{name}"',
+      traitReplace: 'Replaced with "{name}"', traitDiscard: 'Discarded "{name}"',
+      traitTitleWith: 'Devour Trait "{name}"', traitSlot: 'Replace slot {n}', traitOld: 'Old: ',
+      eliteSpawn: '⚠ {name} appears · Devour to gain "{trait}"',
+      eliteDown: '{name} falls · Trait gained: "{trait}"',
+      xpGain: '+{v} Demon Qi', clawFirst: 'Claw!', comicSkip: 'Press any key or click to skip',
+      victoryTitle: 'Nine Changes', victoryForm: 'Victory · {form}',
+      victoryDevour: 'Devoured: {n}', victoryCombo: 'Best combo: x{n}',
+      victoryTime: 'Time: {t}', victoryRestart: 'Press Enter to restart',
+      hintTouch: 'Drag to move · Claw nearby enemies automatically',
+      hintKeys: 'WASD / Arrow keys to move · Claw nearby enemies automatically',
+      hintDevour: 'Walk to flesh crystals to devour · The more you eat, the bigger the wolf',
+      endForm: 'Form: {form} (Lv {level})',
+      endDevour: 'Devoured: {n} · Best combo: x{m}', endTime: 'Time: {t}',
+      nimingBanner: 'NINE LIVES!', nimingFloat: 'Nine-Lived Demon Wolf! Death cheated',
+      chaosFloat: 'Attack interrupted!', cardLevel: 'Lv {cur}/{max}',
+      comicOpeningTitle: 'Nine Changes · The Hunt Begins',
+      comicOpening: ['Under a blood moon in the storm, a white wolf cub is born.', 'The elder declares: this cub shall one day take human form.', 'The first devouring — demon qi enters the body.'],
+      comicLv9Title: 'Pack Demon Wolf',
+      comicLv9: ['Demon qi erupts; the three heads tear apart and multiply.', 'Six shadow wolves emerge from the blood mist.', 'The pack howls at the sky; the forest splits apart.'],
+      comicLv10Title: 'Human Form',
+      comicLv10: ['Beneath the thunder tribulation, the pack fights bathed in blood.', 'The wolves become one, condensing into human form.', 'Human form at last — the Nine Changes are complete.'],
+    },
+  };
+  JB.lang = 'zh';
+  try {
+    const saved = (typeof localStorage !== 'undefined') ? localStorage.getItem('jiubian-lang') : null;
+    if (saved === 'en' || saved === 'zh') JB.lang = saved;
+  } catch (e) { /* storage unavailable: stay zh */ }
+  JB.t = function (key, vars) {
+    const d = JB.I18N[JB.lang] || JB.I18N.zh;
+    let v = d[key];
+    if (v == null) v = JB.I18N.zh[key];
+    if (v == null) return key;
+    if (typeof v !== 'string' || !vars) return v;
+    return v.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; });
+  };
+  JB.setLang = function (l) {
+    if (l !== 'zh' && l !== 'en') return;
+    JB.lang = l;
+    try { localStorage.setItem('jiubian-lang', l); } catch (e) { /* ignore */ }
+    if (typeof document !== 'undefined') document.title = JB.t('title');
+    if (typeof JB._applyLangUI === 'function') JB._applyLangUI();
+  };
+  // Name helpers: data tables carry nameEn/descEn/bannerEn; zh stays default.
+  JB.locName = function (o) { return (JB.lang === 'en' && o && o.nameEn) ? o.nameEn : (o ? o.name : ''); };
+  JB.locDesc = function (o) { return (JB.lang === 'en' && o && o.descEn) ? o.descEn : (o ? o.desc : ''); };
+  JB.locBanner = function (lv) { return (JB.lang === 'en' && lv && lv.bannerEn) ? lv.bannerEn : (lv ? lv.banner : ''); };
+
   // Day 1-2 pacing: small evolve ~10-15s, big evolve ~30-45s.
   // scale: permanent body size, +~9% every level (cap MAX_PLAYER_SCALE).
   JB.LEVELS = [
     { level: 1, xp: 0,   formIndex: 0, scale: 1.000, hp: 100, dmg: 13, projectiles: 1 },
-    { level: 2, xp: 38,  formIndex: 0, scale: 1.092, hp: 125, dmg: 16, projectiles: 2, transform: true, banner: '牙變 · 白狼幼崽' },
-    { level: 3, xp: 95,  formIndex: 0, scale: 1.191, hp: 150, dmg: 20, projectiles: 2, transform: true, banner: '脊變 · 白狼幼崽' },
-    { level: 4, xp: 175,  formIndex: 1, scale: 1.299, hp: 195, dmg: 26, projectiles: 3, transform: true, banner: '進化 · 噬月血狼' },
-    { level: 5, xp: 280, formIndex: 1, scale: 1.415, hp: 235, dmg: 27, projectiles: 3, transform: true, banner: '氣變 · 噬月血狼' },
-    { level: 6, xp: 420, formIndex: 2, scale: 1.541, hp: 290, dmg: 34, projectiles: 4, transform: true, banner: '進化 · 雙首妖狼' },
-    { level: 7, xp: 590, formIndex: 2, scale: 1.677, hp: 345, dmg: 42, projectiles: 4, transform: true, banner: '魂變 · 雙首妖狼' },
-    { level: 8, xp: 790, formIndex: 3, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 三首妖狼' },
+    { level: 2, xp: 38,  formIndex: 0, scale: 1.092, hp: 125, dmg: 16, projectiles: 2, transform: true, banner: '牙變 · 白狼幼崽', bannerEn: 'Fang Shift · White Wolf Cub' },
+    { level: 3, xp: 95,  formIndex: 0, scale: 1.191, hp: 150, dmg: 20, projectiles: 2, transform: true, banner: '脊變 · 白狼幼崽', bannerEn: 'Spine Shift · White Wolf Cub' },
+    { level: 4, xp: 175, formIndex: 1, scale: 1.299, hp: 195, dmg: 26, projectiles: 3, transform: true, banner: '進化 · 噬月血狼', bannerEn: 'Evolution · Moon-Devouring Blood Wolf' },
+    { level: 5, xp: 280, formIndex: 1, scale: 1.415, hp: 235, dmg: 27, projectiles: 3, transform: true, banner: '氣變 · 噬月血狼', bannerEn: 'Qi Shift · Moon-Devouring Blood Wolf' },
+    { level: 6, xp: 420, formIndex: 2, scale: 1.541, hp: 290, dmg: 34, projectiles: 4, transform: true, banner: '進化 · 雙首妖狼', bannerEn: 'Evolution · Two-Headed Demon Wolf' },
+    { level: 7, xp: 590, formIndex: 2, scale: 1.677, hp: 345, dmg: 42, projectiles: 4, transform: true, banner: '魂變 · 雙首妖狼', bannerEn: 'Soul Shift · Two-Headed Demon Wolf' },
+    { level: 8, xp: 790, formIndex: 3, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 三首妖狼', bannerEn: 'Evolution · Three-Headed Demon Wolf' },
     // Lv9 XP: cumulative thresholds 0/38/95/175/280/420/590/790 have
     // per-level deltas 38/57/80/105/140/170/200; the last two delta
     // increments are +30/+30, so the next delta is 230 -> 790+230=1020.
@@ -273,8 +373,8 @@
     // still opens. Lv10 XP continues the delta tail 200->230->260, so
     // 1020+260=1280; it also needs 30s of pack battle (dual gate in
     // _gainXp/_update), then the human-form victory. Stats unchanged.
-    { level: 9, xp: 1020, formIndex: 4, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 群狼妖' },
-    { level: 10, xp: 1280, formIndex: 5, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 化形為人' },
+    { level: 9, xp: 1020, formIndex: 4, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 群狼妖', bannerEn: 'Evolution · Pack Demon Wolf' },
+    { level: 10, xp: 1280, formIndex: 5, scale: 1.825, hp: 410, dmg: 52, projectiles: 5, transform: true, banner: '進化 · 化形為人', bannerEn: 'Evolution · Human Form' },
   ];
 
   // Nine forms (P2 visual): Lv1-5 + Lv6-7 + Lv8 + Lv9 + Lv10.
@@ -301,9 +401,12 @@
   JB.PALETTE = { ink: '#0B0C10', frost: '#F2F5F8', blood: '#C81919',
     jade: '#1FA374', purple: '#7B3FE4', gold: '#C6922B', moon: '#F6E8B1' };
   JB.ANCHORS = ['白狼幼崽', '噬月血狼', '雙首妖狼', '三首妖狼', '群狼妖', '化形為人'];
+  JB.ANCHORS_EN = ['White Wolf Cub', 'Moon-Devouring Blood Wolf', 'Two-Headed Demon Wolf', 'Three-Headed Demon Wolf', 'Pack Demon Wolf', 'Human Form'];
   JB.MODULE_UNLOCK = { qi: 1, ya: 2, ji: 3, tong: 4, yue: 4, hun: 7, wang: 8, qun: 9, ren: 10 };
   JB.MODULE_NAMES = { qi: '氣變', ya: '牙變', ji: '脊變', tong: '瞳變', yue: '月變',
     hun: '魂變', wang: '王變', qun: '群變', ren: '人變' };
+  JB.MODULE_NAMES_EN = { qi: 'Qi Shift', ya: 'Fang Shift', ji: 'Spine Shift', tong: 'Pupil Shift', yue: 'Moon Shift',
+    hun: 'Soul Shift', wang: 'King Shift', qun: 'Pack Shift', ren: 'Human Shift' };
   const _modulesCache = {};
   JB.modulesForLevel = function (level) {
     // Memoised: renderer asks every frame; callers only read flags.
@@ -316,9 +419,17 @@
   // HUD display: anchor name + newest module hint (Lv2/Lv3 stay cub).
   JB.formDisplay = function (level) {
     const lv = Math.max(1, Math.min(10, level));
-    const anchorName = JB.ANCHORS[JB.LEVELS[lv - 1].formIndex];
-    const hint = { 2: '牙變', 3: '牙變·脊變', 5: '氣變', 7: '魂變' }[lv];
+    const en = JB.lang === 'en';
+    const anchorName = (en ? JB.ANCHORS_EN : JB.ANCHORS)[JB.LEVELS[lv - 1].formIndex];
+    const hint = en
+      ? { 2: 'Fang Shift', 3: 'Fang Shift·Spine Shift', 5: 'Qi Shift', 7: 'Soul Shift' }[lv]
+      : { 2: '牙變', 3: '牙變·脊變', 5: '氣變', 7: '魂變' }[lv];
     return hint ? anchorName + ' · ' + hint : anchorName;
+  };
+  // Canvas victory screen uses the plain form name (no module hint).
+  JB.formName = function (level) {
+    const lv = Math.max(1, Math.min(10, level));
+    return (JB.lang === 'en' ? JB.ANCHORS_EN : JB.ANCHORS)[JB.LEVELS[lv - 1].formIndex];
   };
 
   // Lv8 Nano Banana 3 asset A/B test. User approved cutting out the
@@ -54474,47 +54585,47 @@
 
   JB.ENEMIES = {
     sanxiu: {
-      id: 'sanxiu', name: '村民', hp: 18, dmg: 6, xp: 3,
+      id: 'sanxiu', name: '村民', nameEn: 'Villager', hp: 18, dmg: 6, xp: 3,
       speed: 68, radius: 15, color: '#b8a888', accent: '#6e6250', ai: 'melee',
     },
     xiaoyao: {
-      id: 'xiaoyao', name: '獵犬', hp: 10, dmg: 5, xp: 2,
+      id: 'xiaoyao', name: '獵犬', nameEn: 'Hound', hp: 10, dmg: 5, xp: 2,
       speed: 128, radius: 12, color: '#7a5c38', accent: '#c9a35f', ai: 'melee',
     },
     // Ranged: keeps ~300px, red aim warning 0.7s, then a slow bolt
     // (230px/s vs player 286) the player can sidestep.
     nushou: {
-      id: 'nushou', name: '弩手', hp: 14, dmg: 4, xp: 4,
+      id: 'nushou', name: '弩手', nameEn: 'Crossbowman', hp: 14, dmg: 4, xp: 4,
       speed: 62, radius: 14, color: '#1d5c5c', accent: '#7fe8d8', ai: 'ranged',
       cap: 4, boltDmg: 8,
     },
     // Fast: low HP, quick chase, telegraphed dash (0.45s wind-up,
     // locked direction, capped travel) instead of instant face-hug.
     jifeng: {
-      id: 'jifeng', name: '疾風獸', hp: 8, dmg: 9, xp: 3,
+      id: 'jifeng', name: '疾風獸', nameEn: 'Gale Beast', hp: 8, dmg: 9, xp: 3,
       speed: 165, radius: 11, color: '#4a2a72', accent: '#e08cff', ai: 'dasher',
       cap: 6,
     },
     // Heavy: slow, big, 0.8s slam telegraph, barely staggered by hits.
     shixiong: {
-      id: 'shixiong', name: '石甲熊', hp: 90, dmg: 14, xp: 8,
+      id: 'shixiong', name: '石甲熊', nameEn: 'Stone-Armoured Bear', hp: 90, dmg: 14, xp: 8,
       speed: 42, radius: 26, color: '#5c5548', accent: '#d8c9a3', ai: 'heavy',
       cap: 3, slamDmg: 18,
     },
     // Elites: distinct silhouettes/aura, slower, far tougher, drop a
     // devour trait crystal. Spawned on their own timer, never in waves.
     flameElite: {
-      id: 'flameElite', name: '火焰精英', hp: 130, dmg: 10, xp: 20,
+      id: 'flameElite', name: '火焰精英', nameEn: 'Flame Elite', hp: 130, dmg: 10, xp: 20,
       speed: 54, radius: 19, color: '#7a2408', accent: '#ff7a1a', ai: 'melee',
       elite: 'flame', trait: 'yanshi',
     },
     ironElite: {
-      id: 'ironElite', name: '鐵甲精英', hp: 240, dmg: 12, xp: 20,
+      id: 'ironElite', name: '鐵甲精英', nameEn: 'Ironclad Elite', hp: 240, dmg: 12, xp: 20,
       speed: 46, radius: 20, color: '#4a5058', accent: '#cfd8e3', ai: 'melee',
       elite: 'iron', trait: 'tiequ',
     },
     thunderElite: {
-      id: 'thunderElite', name: '雷靈根築基修士', hp: 180, dmg: 10, xp: 20,
+      id: 'thunderElite', name: '雷靈根築基修士', nameEn: 'Thunder-Root Foundation Cultivator', hp: 180, dmg: 10, xp: 20,
       speed: 58, radius: 18, color: '#2a1a4a', accent: '#b26bff', ai: 'melee',
       elite: 'thunder', trait: 'leiting',
     },
@@ -54536,9 +54647,9 @@
   // jumps to 2 nearest enemies within 260px for 50% of the hit's
   // raw damage (body only).
   JB.TRAITS = {
-    yanshi: { id: 'yanshi', name: '炎噬', desc: '攻擊帶火焰拖尾，命中灼燒 2 秒', color: '#ff7a1a', slotClass: 'flame' },
-    tiequ: { id: 'tiequ', name: '鐵軀', desc: '護甲光效，受傷 -15%', color: '#cfd8e3', slotClass: 'iron' },
-    leiting: { id: 'leiting', name: '雷霆', desc: '普攻 25% 連鎖電擊 2 敵，各受 50% 傷害', color: '#b26bff', slotClass: 'thunder' },
+    yanshi: { id: 'yanshi', name: '炎噬', nameEn: 'Flame Devour', desc: '攻擊帶火焰拖尾，命中灼燒 2 秒', descEn: 'Attacks leave a fire trail; hits burn for 2s', color: '#ff7a1a', slotClass: 'flame' },
+    tiequ: { id: 'tiequ', name: '鐵軀', nameEn: 'Iron Body', desc: '護甲光效，受傷 -15%', descEn: 'Armour glow; damage taken -15%', color: '#cfd8e3', slotClass: 'iron' },
+    leiting: { id: 'leiting', name: '雷霆', nameEn: 'Thunder', desc: '普攻 25% 連鎖電擊 2 敵，各受 50% 傷害', descEn: 'Basic attacks chain lightning to 2 enemies, each taking 50% damage (25% chance)', color: '#b26bff', slotClass: 'thunder' },
   };
 
   // P8: 90s+ spawns denser (batch 3->4, interval 0.68->0.60) and a 150s+
@@ -54550,16 +54661,34 @@
     { start: 150, end: 9999, interval: 0.50, batch: 4, pool: [['sanxiu', 4], ['xiaoyao', 3], ['nushou', 1], ['jifeng', 3], ['shixiong', 2]] },
   ];
 
-  // The only three level-up choices. P8 rework so no single pick line is
-  // free: attack is a qualitative cooldown cut (stacks multiplicatively,
-  // 0.38s * 0.92^stacks, +5% damage rider) instead of flat +20% damage;
-  // maw is +16% with a
-  // +96% total cap instead of +35% uncapped (~513px); speed also pulls
-  // crystals in faster so it competes with maw for devour pace.
+  // PR2 content pack: 14-card level-up pool, pure random 3-of-14 each
+  // level-up (no 1+1+1 guarantee, no fate card — user decision
+  // 2026-12-11). Card text follows Manus file 6 §1.4 verbatim in
+  // meaning; C4/C13/C14/C15/C16 are deleted (they collide with locked
+  // values / mechanics that do not exist). `max` = max level; cards
+  // without `max` (atk/speed/maw) are unlimited. Trade-off costs last
+  // until the end of the run: they live in p.stats / p.cardLevels,
+  // never in a re-rollable draw, so no refresh can erase them.
+  // P8 rework (kept): attack is a qualitative cooldown cut (stacks
+  // multiplicatively, 0.38s * 0.92^stacks, +5% damage rider) instead
+  // of flat +20% damage; maw is +16% with a +96% total cap instead
+  // of +35% uncapped (~513px); speed also pulls crystals in faster
+  // so it competes with maw for devour pace.
   JB.LEVELUP_CHOICES = [
-    { id: 'atk',   name: '加攻擊',   desc: '攻擊冷卻 -8%、傷害 +5%（可疊加）', stat: 'atkCdStacks',     val: 1 },
-    { id: 'speed', name: '加移速',   desc: '移速 +10%（上限+60%），晶核飛入加快', stat: 'speedPct', val: 0.10 },
-    { id: 'maw',   name: '加吞噬範圍', desc: '吞噬半徑 +16%（上限 +96%）', stat: 'devourRadiusPct', val: 0.16 },
+    { id: 'c1', name: '貪狼噬日', nameEn: 'Greedy Wolf Devours the Sun', desc: '吞噬妖力 +18%/級，最大生命 -4%/級（上限 3 級）', descEn: 'Devour yield +18%/level; max HP -4%/level (max Lv 3)', max: 3 },
+    { id: 'c2', name: '狼牙噬', nameEn: 'Wolf Fang Devour', desc: '吞噬半徑 +25%/級，攻擊間隔 +2.5%/級（上限 2 級）', descEn: 'Devour radius +25%/level; attack interval +2.5%/level (max Lv 2)', max: 2 },
+    { id: 'c3', name: '餓狼噬魂', nameEn: 'Hungry Wolf Soul Devour', desc: '每吞噬 30 敵，2 秒內傷害 +35%/級，觸發期間移速 -5%（上限 3 級）', descEn: 'Every 30 devours: +35% damage/level for 2s; -5% move speed while active (max Lv 3)', max: 3 },
+    { id: 'c5', name: '鐵狼血甲', nameEn: 'Iron Wolf Blood Armor', desc: '受傷 -18%/級，吞噬半徑 -7.5%/級（上限 2 級）', descEn: 'Damage taken -18%/level; devour radius -7.5%/level (max Lv 2)', max: 2 },
+    { id: 'c6', name: '狼王血脈', nameEn: 'Wolf King Bloodline', desc: '最大生命 +35%/級，移速 -6%/級（上限 2 級）', descEn: 'Max HP +35%/level; move speed -6%/level (max Lv 2)', max: 2 },
+    { id: 'c7', name: '九命妖狼', nameEn: 'Nine-Lived Demon Wolf', desc: '致命傷保留 1 生命並無敵 1 秒，其後 8 秒不能回血；每局一次（上限 1 級）', descEn: 'Lethal damage leaves 1 HP and grants 1s invulnerability, then no healing for 8s; once per run (max Lv 1)', max: 1 },
+    { id: 'c8', name: '殘狼狂怒', nameEn: 'Wounded Wolf Frenzy', desc: '每缺失 10% 生命，傷害 +4%/級；生命全滿時不生效（上限 4 級）', descEn: '+4% damage/level per 10% missing HP; no effect at full HP (max Lv 4)', max: 4 },
+    { id: 'c9', name: '殺破狼', nameEn: 'Wolf of Slaughter', desc: '前期卡：爪擊傷害 +35%/級，不減範圍；Lv4 解鎖彈幕後失效（上限 2 級）', descEn: 'Early-game card: claw damage +35%/level, no range penalty; expires when barrage unlocks at Lv4 (max Lv 2)', max: 2 },
+    { id: 'c10', name: '九狼逐日', nameEn: 'Nine Wolves Chase the Sun', desc: '範圍 +30%/級，傷害 -6%/級（上限 2 級）', descEn: 'Range +30%/level; damage -6%/level (max Lv 2)', max: 2 },
+    { id: 'c11', name: '群狼亂舞', nameEn: "Pack Wolves' Wild Dance", desc: '攻擊間隔 -18%/級，每次攻擊有 4% 機會中斷下一次攻擊（上限 2 級）', descEn: 'Attack interval -18%/level; each attack has a 4% chance to interrupt the next attack (max Lv 2)', max: 2 },
+    { id: 'c12', name: '狂狼斬天', nameEn: 'Mad Wolf Cleaves the Heavens', desc: '每 12 秒，下一次攻擊造成 300%/級傷害，該次攻擊後 0.75 秒不能攻擊（上限 2 級）', descEn: 'Every 12s, the next attack deals 300% damage/level; cannot attack for 0.75s after it (max Lv 2)', max: 2 },
+    { id: 'atk',   name: '狼爪連擊', nameEn: 'Wolf Claw Flurry', desc: '攻擊冷卻 -8%、傷害 +5%（可疊加）', descEn: 'Attack cooldown -8%, damage +5% (stacks)', stat: 'atkCdStacks', val: 1 },
+    { id: 'speed', name: '疾狼追風', nameEn: 'Swift Wolf Chases the Wind', desc: '移速 +10%（上限+60%），晶核飛入加快', descEn: 'Move speed +10% (cap +60%); crystals fly in faster', stat: 'speedPct', val: 0.10 },
+    { id: 'maw',   name: '狼吞天下', nameEn: 'Wolf Devours the World', desc: '吞噬半徑 +16%（上限 +96%）', descEn: 'Devour radius +16% (cap +96%)', stat: 'devourRadiusPct', val: 0.16 },
   ];
 })(window);
 
@@ -54634,13 +54763,17 @@
         const cs = player.charState;
         const headCount = player.level >= 8 ? 3 : (player.level >= 6 ? 2 : 1);
         const cdBase = (player.level >= 4 ? JB.CONFIG.CLAW_CD_LV4 : JB.CONFIG.CLAW_CD_LV1)
-          * Math.pow(0.92, (player.stats && player.stats.atkCdStacks) || 0);
+          * engine._atkCdMult(); // PR2: atk picks x0.92, C2 +2.5%/lv, C11 -18%/lv
         const colors = ['#f0ead8', '#c9a7ff', '#f5d061'];
-        const range = JB.CONFIG.CLAW_RANGE;
+        const range = JB.CONFIG.CLAW_RANGE * (1 + ((player.stats && player.stats.rangePct) || 0)); // PR2 C10 攻擊範圍 (C9 never cuts range)
         const half = JB.CONFIG.CLAW_ARC_HALF;
         for (let head = 0; head < headCount; head++) {
           cs.clawTimers[head] -= dt;
           if (cs.clawTimers[head] > 0) continue;
+          // PR2 C11 群狼亂舞: an armed interrupt eats this swing instead.
+          if (engine._chaosSkipAttack(player)) { cs.clawTimers[head] = cdBase; continue; }
+          // PR2 C12 狂狼斬天: no attack for 0.75s after the empowered hit.
+          if ((player.attackLockoutTimer || 0) > 0) { cs.clawTimers[head] = 0.08; continue; }
           // Heads stay staggered: never swing too close behind another.
           if (headCount > 1) {
             let sinceOther = Infinity;
@@ -54682,7 +54815,11 @@
           }
           // Lv8: air wave with the triple arc.
           if (player.level >= 8) engine.spawnRing(player.x, player.y, 130, color, 0.35);
-          const dmg = engine.getPlayerDamage();
+          // PR2 C12 狂狼斬天: the next attack after the 12s charge deals 300%/level.
+          const moshi = engine._moshiArmed(player);
+          if (moshi) player.moshiActive = true;
+          const dmg = engine.getClawDamage();
+          if (moshi) engine._consumeMoshi(player);
           for (const e of hits) {
             engine.damageEnemy(e, dmg, {
               source: 'claw',
@@ -54696,7 +54833,7 @@
             engine._clawFirstHitShown = true;
             engine.floatingTexts.push({
               x: player.x, y: player.y - 66 * player.scale,
-              text: '爪擊！', color: '#f5d061', crit: true,
+              text: JB.t('clawFirst'), color: '#f5d061', crit: true,
               size: 22, life: 1.0, maxLife: 1.0,
             });
           }
@@ -54706,6 +54843,7 @@
           });
           if (engine.clawLog.length > 40) engine.clawLog.shift();
           engine.audio.playBite();
+          engine._rollChaosInterrupt(player); // PR2 C11: 4% arms the next interrupt
         }
       },
 
@@ -54721,23 +54859,26 @@
         const headCount = player.level >= 8 ? 3 : (player.level >= 6 ? 2 : 1);
         if (headCount === 2 && !cs.dualHeads) {
           cs.dualHeads = true;
-          cs.headTimers[1] = cs.headTimers[0] + 0.19 * Math.pow(0.92, (player.stats && player.stats.atkCdStacks) || 0);
+          cs.headTimers[1] = cs.headTimers[0] + 0.19 * engine._atkCdMult(); // PR2
         }
         if (headCount === 3 && !cs.tripleHeads) {
           cs.tripleHeads = true;
           cs.dualHeads = true;
           // Re-stagger all three by a third of the cooldown (0.38 / 3).
           const base = Math.min(cs.headTimers[0], 0.1);
-          const stagger = Math.pow(0.92, (player.stats && player.stats.atkCdStacks) || 0);
+          const stagger = engine._atkCdMult(); // PR2
           cs.headTimers = [base, base + 0.127 * stagger, base + 0.253 * stagger];
         }
         const tips = this.headTips(player);
         // P8: attack picks cut the volley cooldown multiplicatively.
-        const cdBase = 0.38 * Math.pow(0.92, (player.stats && player.stats.atkCdStacks) || 0);
+        const cdBase = 0.38 * engine._atkCdMult(); // PR2: atk picks x0.92, C2 +2.5%/lv, C11 -18%/lv
         for (let head = 0; head < headCount; head++) {
           cs.headTimers[head] -= dt;
           if (head === 0) cs.attackTimer = cs.headTimers[0];
           if (cs.headTimers[head] > 0) continue;
+          // PR2 C11/C12: armed interrupt eats this volley; lockout holds fire.
+          if (engine._chaosSkipAttack(player)) { cs.headTimers[head] = cdBase; continue; }
+          if ((player.attackLockoutTimer || 0) > 0) { cs.headTimers[head] = 0.08; continue; }
           // Keep the cooldowns staggered: never fire too close behind
           // another head; postpone to an even share of the cooldown
           // after the most recent other head (half for two heads, a
@@ -54754,13 +54895,15 @@
             }
           }
           const tip = tips[head];
+          // PR2 C10 攻擊範圍: lock-on radius scales with rangePct.
+          const rangeR = 500 * (1 + ((player.stats && player.stats.rangePct) || 0));
           let target = null;
           if (headCount > 1) {
             const otherIds = cs.headTargets.filter((id, o) => o < headCount && o !== head && id != null);
-            target = engine.findNearestEnemy(tip.x, tip.y, 500, otherIds);
-            if (!target) target = engine.findNearestEnemy(tip.x, tip.y, 500);
+            target = engine.findNearestEnemy(tip.x, tip.y, rangeR, otherIds);
+            if (!target) target = engine.findNearestEnemy(tip.x, tip.y, rangeR);
           } else {
-            target = engine.findNearestEnemy(player.x, player.y, 500);
+            target = engine.findNearestEnemy(player.x, player.y, rangeR);
           }
           if (!target) { cs.headTimers[head] = 0.08; continue; }
           cs.headTimers[head] = cdBase;
@@ -54776,7 +54919,11 @@
           // Juice P1: for 5s after a real form change, the volley is
           // doubled (same damage per shot — density only).
           const count = engine.evolveBarrageTimer > 0 ? baseCount * 2 : baseCount;
+          // PR2 C12 狂狼斬天: same armed/consume pair as the claw swing.
+          const moshi = engine._moshiArmed(player);
+          if (moshi) player.moshiActive = true;
           const dmg = engine.getPlayerDamage();
+          if (moshi) engine._consumeMoshi(player);
           const spread = 0.15;
           for (let i = 0; i < count; i++) {
             const off = count === 1 ? 0 : (i - (count - 1) / 2) * spread;
@@ -54785,7 +54932,7 @@
               x: headCount > 1 ? tip.x : player.x + Math.cos(atkAngle) * 18,
               y: headCount > 1 ? tip.y : player.y + Math.sin(atkAngle) * 18,
               vx: Math.cos(a) * 580, vy: Math.sin(a) * 580,
-              radius: 9, dmg, pierce: 1, life: 0.95,
+              radius: 9, dmg, pierce: 1, life: 0.95 * (1 + ((player.stats && player.stats.rangePct) || 0)), // PR2 C10
               // 炎噬 trait: main-body attacks burn; shadow wolves unchanged.
               // 雷霆 trait: same rule — body projectiles only, never shadow wolves.
               color: (player.traits && player.traits.includes('yanshi'))
@@ -54802,6 +54949,7 @@
           });
           if (cs.headFireLog.length > 40) cs.headFireLog.shift();
           engine.audio.playBite();
+          engine._rollChaosInterrupt(player); // PR2 C11: 4% arms the next interrupt
         }
       },
     },
@@ -56026,9 +56174,9 @@
           ctx.font = 'bold 15px "Noto Serif TC", serif';
           ctx.textAlign = 'center';
           ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('特性 · ' + traitDef.name, 0, -r * 1.75);
+          ctx.strokeText(JB.t('traitLabel') + JB.locName(traitDef), 0, -r * 1.75);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('特性 · ' + traitDef.name, 0, -r * 1.75);
+          ctx.fillText(JB.t('traitLabel') + JB.locName(traitDef), 0, -r * 1.75);
         }
         ctx.restore();
       }
@@ -59180,11 +59328,13 @@
     // the engine state machine owns timing/skipping, this only draws.
     _comicData(id) {
       const data = {
-        opening: { title: '九變 · 開局', captions: ['暴雨血月，白狼幼崽出世。', '族長宣告：此子可化形為人。', '第一次吞噬，妖力入體。'] },
-        lv9: { title: '群狼妖', captions: ['妖力爆發，三首撕裂分裂。', '六隻影狼，血霧中現身。', '狼群仰天咆哮，森林崩裂。'] },
-        lv10: { title: '化形為人', captions: ['雷劫之下，狼群浴血。', '群狼合一，凝聚人形。', '化形為人，九變功成。'] },
+        opening: { title: '九變 · 開局', titleEn: 'Nine Changes · The Hunt Begins', captions: ['暴雨血月，白狼幼崽出世。', '族長宣告：此子可化形為人。', '第一次吞噬，妖力入體。'], captionsEn: ['Under a blood moon in the storm, a white wolf cub is born.', 'The elder declares: this cub shall one day take human form.', 'The first devouring — demon qi enters the body.'] },
+        lv9: { title: '群狼妖', titleEn: 'Pack Demon Wolf', captions: ['妖力爆發，三首撕裂分裂。', '六隻影狼，血霧中現身。', '狼群仰天咆哮，森林崩裂。'], captionsEn: ['Demon qi erupts; the three heads tear apart and multiply.', 'Six shadow wolves emerge from the blood mist.', 'The pack howls at the sky; the forest splits apart.'] },
+        lv10: { title: '化形為人', titleEn: 'Human Form', captions: ['雷劫之下，狼群浴血。', '群狼合一，凝聚人形。', '化形為人，九變功成。'], captionsEn: ['Beneath the thunder tribulation, the pack fights bathed in blood.', 'The wolves become one, condensing into human form.', 'Human form at last — the Nine Changes are complete.'] },
       };
-      return data[id] || data.opening;
+      const d = data[id] || data.opening;
+      if (JB.lang === 'en') return { title: d.titleEn, captions: d.captionsEn };
+      return d;
     }
 
     // Draw one panel image with cover cropping (subject centred, never
@@ -59281,7 +59431,7 @@
 
       ctx.fillStyle = '#9a8f80';
       ctx.font = '14px "Noto Serif TC", serif';
-      ctx.fillText('按任意鍵或點擊跳過', w / 2, h - 18);
+      ctx.fillText(JB.t('comicSkip'), w / 2, h - 18);
       ctx.restore();
     }
 
@@ -59382,7 +59532,7 @@
         // the wolf and battlefield stay visible behind a dark veil, with
         // the title above it and the run stats below it.
         const p = engine.player;
-        const formName = engine.charDef.forms[p.formIndex] || engine.charDef.forms[0];
+        const formName = JB.formName(p.level);
         const totalSec = Math.max(0, Math.floor(engine.time));
         const timeText = String(Math.floor(totalSec / 60)).padStart(2, '0') + ':' +
           String(totalSec % 60).padStart(2, '0');
@@ -59397,18 +59547,18 @@
         ctx.shadowBlur = 24;
         ctx.fillStyle = '#f5d061';
         ctx.font = '900 ' + Math.min(56, Math.max(34, w * 0.11)) + 'px "Noto Serif TC", serif';
-        ctx.strokeText('《九變》', w / 2, h * 0.2);
-        ctx.fillText('《九變》', w / 2, h * 0.2);
+        ctx.strokeText(JB.t('victoryTitle'), w / 2, h * 0.2);
+        ctx.fillText(JB.t('victoryTitle'), w / 2, h * 0.2);
         ctx.shadowBlur = 0;
         ctx.fillStyle = '#efe6d5';
         ctx.font = 'bold ' + Math.min(26, Math.max(19, w * 0.05)) + 'px "Noto Serif TC", serif';
-        ctx.strokeText('勝利 · ' + formName, w / 2, h * 0.2 + 44);
-        ctx.fillText('勝利 · ' + formName, w / 2, h * 0.2 + 44);
+        ctx.strokeText(JB.t('victoryForm', { form: formName }), w / 2, h * 0.2 + 44);
+        ctx.fillText(JB.t('victoryForm', { form: formName }), w / 2, h * 0.2 + 44);
         ctx.font = Math.min(19, Math.max(15, w * 0.04)) + 'px "Noto Serif TC", serif';
         const stats = [
-          '吞噬：' + p.devourCount,
-          '最高連食：x' + p.maxCombo,
-          '遊戲時間：' + timeText,
+          JB.t('victoryDevour', { n: p.devourCount }),
+          JB.t('victoryCombo', { n: p.maxCombo }),
+          JB.t('victoryTime', { t: timeText }),
         ];
         stats.forEach((line, i) => {
           const y = h * 0.72 + i * 32;
@@ -59417,8 +59567,8 @@
         });
         ctx.fillStyle = '#f5d061';
         ctx.font = 'bold ' + Math.min(20, Math.max(16, w * 0.042)) + 'px "Noto Serif TC", serif';
-        ctx.strokeText('按 Enter 重新開始', w / 2, h * 0.72 + 118);
-        ctx.fillText('按 Enter 重新開始', w / 2, h * 0.72 + 118);
+        ctx.strokeText(JB.t('victoryRestart'), w / 2, h * 0.72 + 118);
+        ctx.fillText(JB.t('victoryRestart'), w / 2, h * 0.72 + 118);
         ctx.restore();
       }
       if (engine.eliteNotice && engine.eliteNotice.timer > 0) {
@@ -59439,10 +59589,35 @@
         ctx.fillText(n.text, w / 2, py + 21);
         ctx.restore();
       }
+      // PR2 吞噬記憶: the devoured trait's name flashes in its colour
+      // (big centre text + coloured edge wash, 2.2s, visual only;
+      // strengthened 2026-12-11: larger text, stronger halo).
+      if (engine.traitFlash && engine.traitFlash.timer > 0) {
+        const f = engine.traitFlash;
+        const k = Math.min(1, f.timer / f.max); // 1 -> 0 over the flash
+        const fade = k < 0.36 ? k / 0.36 : 1; // fade out in the last ~0.8s
+        const pop = 1 + 0.16 * Math.max(0, (f.timer - (f.max - 0.18)) / 0.18); // quick scale-in
+        ctx.save();
+        ctx.globalAlpha = fade;
+        const fg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3,
+          w / 2, h / 2, Math.max(w, h) * 0.72);
+        fg.addColorStop(0, 'rgba(0,0,0,0)');
+        fg.addColorStop(1, f.color + '88');
+        ctx.fillStyle = fg;
+        ctx.fillRect(0, 0, w, h);
+        ctx.textAlign = 'center';
+        ctx.font = '900 ' + Math.round(Math.min(68, Math.max(40, w * 0.105)) * pop) + 'px "Noto Serif TC", serif';
+        ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+        ctx.shadowColor = f.color; ctx.shadowBlur = 44;
+        ctx.strokeText(f.text, w / 2, h * 0.32);
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, w / 2, h * 0.32);
+        ctx.restore();
+      }
       if (engine.state === 'playing' && engine.time < 14) {
         const msg = engine.time < 7
-          ? (engine.isTouch ? '拖動移動 · 靠近敵人自動爪擊' : 'WASD / 方向鍵移動 · 靠近敵人自動爪擊')
-          : '走近血肉晶核吞噬 · 食得越多，狼越大';
+          ? (engine.isTouch ? JB.t('hintTouch') : JB.t('hintKeys'))
+          : JB.t('hintDevour');
         ctx.save();
         ctx.textAlign = 'center';
         ctx.font = '15px "Noto Serif TC", sans-serif';
@@ -59680,6 +59855,8 @@
       this.eliteTimer = JB.CONFIG.ELITE_FIRST_AT;
       this.eliteCount = 0;
       this.eliteNotice = null; // {text, color, timer}
+      this.traitFlash = null; // PR2 吞噬記憶 {text, color, timer, max}
+      this.chaosInterrupts = 0; // PR2 C11 群狼亂舞 interrupt count
       this.pendingTrait = null;
       this.pendingLevelUps = 0;
       this.currentChoices = [];
@@ -59716,7 +59893,14 @@
         bloodBoilGlowTimer: 0, pulseOffset: 0, pulseVel: 0,
         devourFlashTimer: 0, flashTimer: 0, armorFlashTimer: 0,
         traits: [], growthNode: 0,
-        stats: { devourRadiusPct: 0, speedPct: 0, dmgPct: 0, atkCdStacks: 0 },
+        stats: { devourRadiusPct: 0, speedPct: 0, dmgPct: 0, atkCdStacks: 0,
+          devourXpPct: 0, maxHpPct: 0, atkIntervalPct: 0, dmgTakenPct: 0, rangePct: 0 },
+        // PR2 card state: per-card levels (max enforced at draw time),
+        // C3/C7/C11/C12 timers and flags.
+        cardLevels: {},
+        echoTimer: 0, invulnTimer: 0, noHealTimer: 0, nimingUsed: false,
+        moshiTimer: 12, moshiReady: false, moshiActive: false,
+        attackLockoutTimer: 0, chaosArmed: false,
       };
       this.charDef.initState(this.player);
     }
@@ -59992,15 +60176,98 @@
       const p = this.player;
       let bonus = p.stats.speedPct;
       if (p.bloodBoilTimer > 0) bonus += JB.CONFIG.BLOOD_BOIL_SPEED;
+      if ((p.echoTimer || 0) > 0) bonus -= 0.05; // PR2 C3 餓狼噬魂: -5% move speed while echoing
       bonus = Math.min(JB.CONFIG.SPEED_BONUS_CAP, bonus);
       return JB.CONFIG.BASE_SPEED * (1 + bonus);
     }
 
     getPlayerDamage() {
       const p = this.player;
-      let mult = 1 + p.stats.dmgPct;
+      let mult = 1 + (p.stats.dmgPct || 0);
       if (p.bloodBoilTimer > 0) mult += JB.CONFIG.BLOOD_BOIL_DMG;
+      // PR2 C8 殘狼狂怒: +4%/level per 10% missing HP; nothing at full HP.
+      const c8 = (p.cardLevels && p.cardLevels.c8) || 0;
+      if (c8 > 0 && p.maxHp > 0) {
+        const missing = Math.max(0, 1 - p.hp / p.maxHp);
+        mult += Math.floor(missing * 10 + 1e-9) * 0.04 * c8;
+      }
+      // PR2 C3 餓狼噬魂: +35%/level for 2s after every 30th devour.
+      if ((p.echoTimer || 0) > 0) {
+        const c3 = (p.cardLevels && p.cardLevels.c3) || 0;
+        mult *= (1 + 0.35 * c3);
+      }
+      // PR2 C12 狂狼斬天: the armed attack deals 300%/level (transient flag,
+      // set and consumed inside the claw/barrage fire block only).
+      if (p.moshiActive) {
+        const c12 = (p.cardLevels && p.cardLevels.c12) || 0;
+        mult *= 3 * Math.max(1, c12);
+      }
       return JB.LEVELS[p.level - 1].dmg * mult;
+    }
+
+    // PR2 C9 殺破狼 (2026-12-11 redesign): claw-only +35%/level,
+    // no range penalty. It is an early-game card: once barrage
+    // unlocks at Lv4 the bonus switches off entirely. Barrage and
+    // shadow wolves keep using getPlayerDamage(), untouched.
+    getClawDamage() {
+      const p = this.player;
+      const c9 = (p.cardLevels && p.cardLevels.c9) || 0;
+      if (c9 <= 0 || p.level >= JB.CONFIG.BARRAGE_UNLOCK_LEVEL) {
+        return this.getPlayerDamage();
+      }
+      return this.getPlayerDamage() * (1 + 0.35 * c9);
+    }
+
+    // PR2: shared attack-cooldown multiplier. atk picks x0.92 each (P8),
+    // C2 狼牙噬 +2.5%/level, C11 群狼亂舞 -18%/level; floored so it can never
+    // hit zero or go negative.
+    _atkCdMult() {
+      const p = this.player;
+      const stacks = (p.stats && p.stats.atkCdStacks) || 0;
+      const extra = 1 + ((p.stats && p.stats.atkIntervalPct) || 0);
+      return Math.pow(0.92, stacks) * Math.max(0.3, extra);
+    }
+
+    // PR2: recompute max HP from the level base and the card-driven
+    // maxHpPct (C1 -4%/level, C6 +35%/level). Current HP follows the
+    // delta like a level-up, clamped to [1, newMax] — picking a card
+    // can never kill the wolf outright.
+    _recalcMaxHp() {
+      const p = this.player;
+      const base = JB.LEVELS[p.level - 1].hp;
+      const newMax = Math.max(1, Math.round(base * (1 + ((p.stats && p.stats.maxHpPct) || 0))));
+      const delta = newMax - p.maxHp;
+      p.maxHp = newMax;
+      p.hp = Math.min(p.maxHp, Math.max(1, p.hp + delta));
+    }
+
+    // PR2 C12 狂狼斬天: 12s charge, then the next attack is empowered.
+    _moshiArmed(player) {
+      return ((player.cardLevels && player.cardLevels.c12) || 0) > 0 && !!player.moshiReady;
+    }
+    _consumeMoshi(player) {
+      player.moshiActive = false;
+      player.moshiReady = false;
+      player.moshiTimer = 12;
+      player.attackLockoutTimer = 0.75; // no attack for 0.75s after the hit
+    }
+
+    // PR2 C11 群狼亂舞: each fired attack has a flat 4% chance to arm an
+    // interrupt that eats the next attack (one head, claw or barrage).
+    _rollChaosInterrupt(player) {
+      if (((player.cardLevels && player.cardLevels.c11) || 0) <= 0) return;
+      if (Math.random() < 0.04) player.chaosArmed = true;
+    }
+    _chaosSkipAttack(player) {
+      if (!player.chaosArmed) return false;
+      player.chaosArmed = false;
+      this.chaosInterrupts = (this.chaosInterrupts || 0) + 1;
+      this.floatingTexts.push({
+        x: player.x, y: player.y - 66 * player.scale,
+        text: JB.t('chaosFloat'), color: '#c9a7ff', crit: true,
+        size: 15, life: 0.7, maxLife: 0.7,
+      });
+      return true;
     }
 
     getDevourRadius() {
@@ -60014,6 +60281,15 @@
       if (p.devourFlashTimer > 0) p.devourFlashTimer = Math.max(0, p.devourFlashTimer - dt);
       if (p.bloodBoilTimer > 0) p.bloodBoilTimer = Math.max(0, p.bloodBoilTimer - dt);
       if (p.bloodBoilGlowTimer > 0) p.bloodBoilGlowTimer = Math.max(0, p.bloodBoilGlowTimer - dt);
+      // PR2 C3/C7/C12 timers (game-time seconds; paused states never call this).
+      if ((p.echoTimer || 0) > 0) p.echoTimer = Math.max(0, p.echoTimer - dt);
+      if ((p.invulnTimer || 0) > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      if ((p.noHealTimer || 0) > 0) p.noHealTimer = Math.max(0, p.noHealTimer - dt);
+      if ((p.attackLockoutTimer || 0) > 0) p.attackLockoutTimer = Math.max(0, p.attackLockoutTimer - dt);
+      if (((p.cardLevels && p.cardLevels.c12) || 0) > 0 && !p.moshiReady) {
+        p.moshiTimer -= dt;
+        if (p.moshiTimer <= 0) p.moshiReady = true;
+      }
       // Devour pulse spring: each swallow kicks it, it peaks ~4.3% and
       // settles smoothly; re-triggering mid-pulse adds instead of jumping.
       if (p.pulseOffset !== 0 || p.pulseVel !== 0) {
@@ -60142,6 +60418,10 @@
         this.eliteNotice.timer -= dt;
         if (this.eliteNotice.timer <= 0) this.eliteNotice = null;
       }
+      if (this.traitFlash) {
+        this.traitFlash.timer -= dt;
+        if (this.traitFlash.timer <= 0) this.traitFlash = null;
+      }
       this.eliteTimer -= dt;
       if (this.eliteTimer <= 0) {
         this.eliteTimer = JB.CONFIG.ELITE_INTERVAL_MIN +
@@ -60215,7 +60495,7 @@
       if (!e) return null;
       const tpl = JB.ENEMIES[typeId];
       this.eliteNotice = {
-        text: '⚠ ' + tpl.name + '出現 · 吞噬得「' + JB.TRAITS[tpl.trait].name + '」',
+        text: JB.t('eliteSpawn', { name: JB.locName(tpl), trait: JB.locName(JB.TRAITS[tpl.trait]) }),
         color: tpl.accent, timer: 2.6,
       };
       this.spawnRing(e.x, e.y, 90, tpl.accent, 0.6);
@@ -60259,7 +60539,7 @@
       const hpScale = 1 + JB.CONFIG.ENEMY_HP_SCALE_PER_MIN * minutes;
       const dmgScale = 1 + JB.CONFIG.ENEMY_DMG_SCALE_PER_MIN * minutes;
       const e = {
-        id: this._nextId++, typeId, name: tpl.name, x, y, angle: 0,
+        id: this._nextId++, typeId, name: tpl.name, nameEn: tpl.nameEn, x, y, angle: 0,
         radius: tpl.radius,
         hp: Math.round(tpl.hp * hpScale), maxHp: Math.round(tpl.hp * hpScale),
         dmg: tpl.dmg * dmgScale, xp: tpl.xp,
@@ -60494,6 +60774,8 @@
     damagePlayer(rawDmg, attacker) {
       if (this.debug.godmode || this.transformFreezeTimer > 0 || this.state !== 'playing') return;
       const p = this.player;
+      // PR2 C7 九命妖狼: 1s invulnerability after the fate-defying save.
+      if ((p.invulnTimer || 0) > 0) return;
       let dmg = rawDmg;
       if (this.time < JB.CONFIG.EARLY_DMG_HALVE_TIME) dmg *= 0.5;
       if (p.traits.includes('tiequ')) {
@@ -60502,7 +60784,28 @@
         this.spawnRing(p.x, p.y, 52 * p.scale, '#cfd8e3', 0.3);
         this.spawnParticles(p.x, p.y, '#e8eef6', 6, 130, 0.28);
       }
-      p.hp -= Math.max(1, dmg);
+      // PR2 C5 鐵狼血甲: -18% damage taken per level (stacks with 鐵軀).
+      const taken = (p.stats && p.stats.dmgTakenPct) || 0;
+      if (taken !== 0) dmg *= (1 + taken);
+      const finalDmg = Math.max(1, dmg);
+      // PR2 C7 九命妖狼 (NEW death-save mechanic, once per run): lethal
+      // damage leaves 1 HP + 1s invulnerability, then 8s with no healing.
+      if (p.hp - finalDmg <= 0 && ((p.cardLevels && p.cardLevels.c7) || 0) > 0 && !p.nimingUsed) {
+        p.nimingUsed = true;
+        p.hp = 1;
+        p.invulnTimer = 1;
+        p.noHealTimer = 8;
+        p.flashTimer = 0.12;
+        this.comboMilestone = { text: JB.t('nimingBanner'), timer: 1.4, max: 1.4 };
+        this.floatingTexts.push({
+          x: p.x, y: p.y - 66 * p.scale, text: JB.t('nimingFloat'),
+          color: '#ffd94d', crit: true, size: 24, life: 1.4, maxLife: 1.4,
+        });
+        this.spawnRing(p.x, p.y, 130 * p.scale, '#ffd94d', 0.8);
+        this.audio.playLevelUpConfirm();
+        return;
+      }
+      p.hp -= finalDmg;
       p.flashTimer = 0.12;
       this.audio.playHitThud();
       if (p.hp <= 0) {
@@ -60607,7 +60910,7 @@
         this.spawnRing(enemy.x, enemy.y, 110, td.color, 0.55);
         this.spawnParticles(enemy.x, enemy.y, td.color, 26, 220, 0.6);
         this.eliteNotice = {
-          text: enemy.name + '倒下 · 得特性「' + td.name + '」',
+          text: JB.t('eliteDown', { name: JB.locName(enemy), trait: JB.locName(td) }),
           color: td.color, timer: 2.6,
         };
         this.audio.playLevelUpConfirm();
@@ -60702,6 +61005,10 @@
       const p = this.player;
       p.growth += 1;
       p.devourCount += 1;
+      // PR2 C3 餓狼噬魂: every 30th devour arms +35%/level damage for 2s.
+      if (((p.cardLevels && p.cardLevels.c3) || 0) > 0 && p.devourCount % 30 === 0) {
+        p.echoTimer = 2;
+      }
       // P3 stage 3 tiers: elite trait swallow is the grandest, combo
       // chains grow step by step, a plain swallow stays light and fast.
       // Tier is presentation only — values below are unchanged.
@@ -60731,20 +61038,22 @@
       // elite trait crystal carries xp 0 (its妖力 is in the shards),
       // so it shows no '+0 妖力' float.
       const xpFmt = (v) => (v % 1 === 0 ? String(v) : v.toFixed(1));
+      // PR2 C1 貪狼噬日: devoured妖力 +18%/level (kill-half XP untouched).
+      const xpGain = c.xp * (1 + ((p.stats && p.stats.devourXpPct) || 0));
       let mergedXp = null;
       for (let fi = 0; fi < this.floatingTexts.length; fi++) {
         const fft = this.floatingTexts[fi];
         if (fft.xpText && (this.time - (fft.xpBorn || 0)) < 0.5) { mergedXp = fft; break; }
       }
-      if (c.xp > 0 && mergedXp) {
-        mergedXp.xpAmount = (mergedXp.xpAmount || 0) + c.xp;
-        mergedXp.text = '+' + xpFmt(Math.round(mergedXp.xpAmount * 10) / 10) + ' 妖力';
+      if (xpGain > 0 && mergedXp) {
+        mergedXp.xpAmount = (mergedXp.xpAmount || 0) + xpGain;
+        mergedXp.text = JB.t('xpGain', { v: xpFmt(Math.round(mergedXp.xpAmount * 10) / 10) });
         mergedXp.life = mergedXp.maxLife;
-      } else if (c.xp > 0) {
+      } else if (xpGain > 0) {
         this.floatingTexts.push({
           x: p.x + (Math.random() - 0.5) * 22,
           y: p.y - 34 * p.scale - (p.combo % 3) * 13,
-          text: '+' + xpFmt(c.xp) + ' 妖力',
+          text: JB.t('xpGain', { v: xpFmt(xpGain) }),
           color: tier === 'elite' ? '#f6e8b1' : '#ff9a8a',
           size: tier === 'elite' ? 19 : (tier === 'normal' ? 15 : 16),
           alpha: 0.9, xpText: true, xpAmount: c.xp, xpBorn: this.time,
@@ -60769,13 +61078,14 @@
       // no damage, heal or妖力 reward is added anywhere here.
       if (JB.CONFIG.COMBO_MILESTONES.indexOf(p.combo) !== -1) {
         this.comboMilestone = {
-          text: '連食 x' + p.combo,
+          text: JB.t('comboLabel') + p.combo,
           timer: JB.CONFIG.COMBO_MILESTONE_DURATION,
           max: JB.CONFIG.COMBO_MILESTONE_DURATION,
         };
         this.audio.playComboMilestone(p.combo);
       }
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * JB.CONFIG.DEVOUR_HEAL_PCT);
+      // PR2 C7 九命妖狼: no healing of any kind during the 8s after the save.
+      if ((p.noHealTimer || 0) <= 0) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * JB.CONFIG.DEVOUR_HEAL_PCT);
       // Tiered finish burst, all charged to the per-frame devour budget
       // (DEVOUR_FX_FRAME_CAP): dense chains and F4 share one cap, so
       // particle counts stay bounded and speed-invariant.
@@ -60797,7 +61107,7 @@
         this.spawnDevourParticles(p.x, p.y, '#ffd9c9', 4, 70, 0.24, tierCap);
       }
       this.audio.playDevour(p.combo, tier);
-      this._gainXp(c.xp);
+      this._gainXp(xpGain);
       // Trait activates only after the crystal is fully swallowed.
       if (c.trait) this._gainTrait(c.trait);
     }
@@ -60808,14 +61118,14 @@
       if (!td) return;
       if (p.traits.includes(traitId)) {
         this.floatingTexts.push({
-          x: p.x, y: p.y - 66 * p.scale, text: '已擁有「' + td.name + '」，不疊加',
+          x: p.x, y: p.y - 66 * p.scale, text: JB.t('traitOwned', { name: JB.locName(td) }),
           color: td.color, crit: true, size: 17, life: 1.1, maxLife: 1.1,
         });
         return;
       }
       if (p.traits.length < this.traitSlotCount()) {
         p.traits.push(traitId);
-        this._announceTrait(td, '獲得特性「' + td.name + '」');
+        this._announceTrait(td, JB.t('traitGain', { name: JB.locName(td) }));
         return;
       }
       // Slots full: pause and let the player replace (1/2/3) or discard.
@@ -60829,12 +61139,14 @@
 
     _announceTrait(td, text) {
       const p = this.player;
+      // PR2 吞噬記憶: flash the trait name in its colour (visual only).
+      this.traitFlash = { text: JB.locName(td), color: td.color, timer: 2.2, max: 2.2 };
       this.floatingTexts.push({
         x: p.x, y: p.y - 66 * p.scale, text,
-        color: td.color, crit: true, size: 21, life: 1.3, maxLife: 1.3,
+        color: td.color, crit: true, size: 24, life: 1.5, maxLife: 1.5,
       });
-      this.spawnRing(p.x, p.y, 120 * p.scale, td.color, 0.55);
-      this.spawnDevourParticles(p.x, p.y, td.color, 18, 210, 0.55,
+      this.spawnRing(p.x, p.y, 150 * p.scale, td.color, 0.7);
+      this.spawnDevourParticles(p.x, p.y, td.color, 26, 240, 0.65,
         JB.CONFIG.DEVOUR_FX_TIER_PARTICLES.elite);
       p.pulseVel = Math.min(1.3, p.pulseVel + JB.CONFIG.DEVOUR_PULSE_IMPULSE);
       this.audio.playLevelUpConfirm();
@@ -60850,7 +61162,7 @@
       this.state = 'playing';
       this._lastTs = performance.now();
       this._devourFxEvent = 0;
-      this._announceTrait(td, '替換為「' + td.name + '」');
+      this._announceTrait(td, JB.t('traitReplace', { name: JB.locName(td) }));
       if (this.ui.onStateChange) this.ui.onStateChange(this.state);
     }
 
@@ -60862,7 +61174,7 @@
       this._lastTs = performance.now();
       this.floatingTexts.push({
         x: this.player.x, y: this.player.y - 66 * this.player.scale,
-        text: '放棄「' + td.name + '」', color: '#9a8f80', crit: true,
+        text: JB.t('traitDiscard', { name: JB.locName(td) }), color: '#9a8f80', crit: true,
         size: 16, life: 0.9, maxLife: 0.9,
       });
       if (this.ui.onStateChange) this.ui.onStateChange(this.state);
@@ -60896,7 +61208,8 @@
       p.level += 1;
       const lvData = JB.LEVELS[p.level - 1];
       const oldMax = p.maxHp;
-      p.maxHp = lvData.hp;
+      // PR2: max HP keeps the card-driven maxHpPct (C1 -8%/lv, C6 +35%/lv).
+      p.maxHp = Math.max(1, Math.round(lvData.hp * (1 + ((p.stats && p.stats.maxHpPct) || 0))));
       p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - oldMax) + p.maxHp * JB.CONFIG.LEVELUP_HEAL_PCT);
       p.baseScale = lvData.scale;
       p.scale = Math.min(JB.CONFIG.MAX_PLAYER_SCALE,
@@ -60927,7 +61240,7 @@
       }
       if (lvData.transform) {
         this.transformBannerTimer = 1.1;
-        this.transformBannerText = lvData.banner;
+        this.transformBannerText = JB.locBanner(lvData);
         this.addShake(0.22, 5);
         this.spawnRing(p.x, p.y, 170, '#d4a948', 0.6);
         this.spawnParticles(p.x, p.y, '#c92a2a', 34, 250, 0.7);
@@ -60946,7 +61259,27 @@
     _openNextLevelUp() {
       if (this.pendingLevelUps <= 0) return;
       this.pendingLevelUps -= 1;
-      this.currentChoices = JB.LEVELUP_CHOICES.slice();
+      // PR2: pure random 3 of the 14-card pool; a card at max level
+      // never appears. atk/speed/maw have no max, so the pool can
+      // never run dry inside 8 level-ups.
+      const p = this.player;
+      p.cardLevels = p.cardLevels || {};
+      const avail = JB.LEVELUP_CHOICES.filter(function (c) {
+        // PR2 C9 殺破狼 expires at Lv4, so it must not be offered
+        // from Lv4 on (it would be a dead/trap pick).
+        if (c.id === 'c9' && p.level >= JB.CONFIG.BARRAGE_UNLOCK_LEVEL) return false;
+        if (!c.max) return true;
+        return (p.cardLevels[c.id] || 0) < c.max;
+      });
+      for (let i = avail.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = avail[i]; avail[i] = avail[j]; avail[j] = t;
+      }
+      this.currentChoices = avail.slice(0, 3).map(function (c) {
+        const copy = Object.assign({}, c);
+        copy.level = p.cardLevels[c.id] || 0;
+        return copy;
+      });
       this.state = 'levelup';
       if (this.ui.onLevelUp) this.ui.onLevelUp(this.currentChoices);
     }
@@ -60956,16 +61289,53 @@
       const card = this.currentChoices[index];
       const p = this.player;
       this.audio.playLevelUpConfirm();
-      p.stats[card.stat] = (p.stats[card.stat] || 0) + card.val;
+      // PR2: per-card level (max enforced at draw time) + trade-off
+      // stats. Costs live in p.stats / p.cardLevels to the end of the
+      // run — no re-roll can erase them.
+      p.cardLevels = p.cardLevels || {};
+      p.cardLevels[card.id] = (p.cardLevels[card.id] || 0) + 1;
+      if (card.stat) p.stats[card.stat] = (p.stats[card.stat] || 0) + card.val;
       // P8: attack picks are primarily cooldown, with a small damage rider
       // so early atk picks are not pure dead weight before heads multiply.
       if (card.id === 'atk') p.stats.dmgPct = (p.stats.dmgPct || 0) + 0.05;
+      switch (card.id) {
+        case 'c1': // 貪狼噬日: +18% devour yield, -4% max HP per level
+          p.stats.devourXpPct = (p.stats.devourXpPct || 0) + 0.18;
+          p.stats.maxHpPct = (p.stats.maxHpPct || 0) - 0.04;
+          this._recalcMaxHp();
+          break;
+        case 'c2': // 狼牙噬: +25% devour radius, +2.5% attack interval
+          p.stats.devourRadiusPct = (p.stats.devourRadiusPct || 0) + 0.25;
+          p.stats.atkIntervalPct = (p.stats.atkIntervalPct || 0) + 0.025;
+          break;
+        case 'c5': // 鐵狼血甲: -18% damage taken, -7.5% devour radius
+          p.stats.dmgTakenPct = (p.stats.dmgTakenPct || 0) - 0.18;
+          p.stats.devourRadiusPct = (p.stats.devourRadiusPct || 0) - 0.075;
+          break;
+        case 'c6': // 狼王血脈: +35% max HP, -6% move speed
+          p.stats.maxHpPct = (p.stats.maxHpPct || 0) + 0.35;
+          p.stats.speedPct = (p.stats.speedPct || 0) - 0.06;
+          this._recalcMaxHp();
+          break;
+        case 'c9': // 殺破狼: early claw-only +35%/level; expires at Lv4.
+          // No permanent stat: getClawDamage() reads cardLevels live,
+          // so barrage/shadow damage and claw range never change.
+          break;
+        case 'c10': // 九狼逐日: +30% range, -6% damage
+          p.stats.rangePct = (p.stats.rangePct || 0) + 0.30;
+          p.stats.dmgPct = (p.stats.dmgPct || 0) - 0.06;
+          break;
+        case 'c11': // 群狼亂舞: -18% attack interval (4% interrupt is a flag)
+          p.stats.atkIntervalPct = (p.stats.atkIntervalPct || 0) - 0.18;
+          break;
+        // c3/c7/c8/c9/c12 are timer/flag mechanics read live from cardLevels.
+      }
       // P8: maw radius bonus is capped so it cannot snowball to full-screen.
       if (p.stats.devourRadiusPct > JB.CONFIG.DEVOUR_RADIUS_PCT_CAP) {
         p.stats.devourRadiusPct = JB.CONFIG.DEVOUR_RADIUS_PCT_CAP;
       }
       this.floatingTexts.push({
-        x: p.x, y: p.y - 44 * p.scale, text: card.name,
+        x: p.x, y: p.y - 44 * p.scale, text: JB.locName(card),
         color: '#f5d061', crit: true, size: 19, life: 0.9, maxLife: 0.9,
       });
       if (this.pendingLevelUps > 0) {
@@ -61190,7 +61560,7 @@
         comboMilestoneTimer: this.comboMilestone ? Math.round(this.comboMilestone.timer * 100) / 100 : 0,
         corpsesXp: Math.round(this.corpses.reduce((s, c) => s + c.xp, 0) * 100) / 100,
         eliteShards: this.corpses.filter((c) => c.shard).length,
-        atkCd: Math.round(0.38 * Math.pow(0.92, p.stats.atkCdStacks || 0) * 1000) / 1000,
+        atkCd: Math.round(0.38 * this._atkCdMult() * 1000) / 1000,
         devourRadius: Math.round(this.getDevourRadius()),
         scale: Math.round(p.scale * 100) / 100,
         pulsePct: Math.round((p.pulseOffset || 0) * 1000) / 10,
@@ -61207,6 +61577,21 @@
         traits: p.traits.slice(),
         traitSlots: this.traitSlotCount(),
         pendingTrait: this.pendingTrait,
+        // PR2 content pack (verification hooks).
+        cardLevels: Object.assign({}, p.cardLevels || {}),
+        stats: Object.assign({}, p.stats),
+        chaosInterrupts: this.chaosInterrupts || 0,
+        nimingUsed: !!p.nimingUsed,
+        nimingReady: ((p.cardLevels && p.cardLevels.c7) || 0) > 0 && !p.nimingUsed,
+        echoTimer: Math.round((p.echoTimer || 0) * 100) / 100,
+        moshiReady: !!p.moshiReady,
+        moshiTimer: Math.round((p.moshiTimer || 0) * 100) / 100,
+        invulnTimer: Math.round((p.invulnTimer || 0) * 100) / 100,
+        noHealTimer: Math.round((p.noHealTimer || 0) * 100) / 100,
+        traitFlash: this.traitFlash ? this.traitFlash.text : null,
+        traitFlashTimer: this.traitFlash ? Math.round(this.traitFlash.timer * 100) / 100 : 0,
+        traitFlashMax: this.traitFlash ? this.traitFlash.max : 0,
+        lang: JB.lang,
         elites: this.enemies.filter((e) => e.elite).map((e) => e.typeId),
         eliteTimer: Math.round(this.eliteTimer * 10) / 10,
         comic: this.comic ? this.comic.id : null,
@@ -61330,7 +61715,7 @@
       // HUD slim: node pips hidden — the XP bar + body growth already
       // show the same progress.
       setText(hudEls.hudLevel,
-        JB.formDisplay(p.level) + ' · ' + p.level + ' 級');
+        JB.formDisplay(p.level) + ' · ' + JB.t('levelSuffix', { n: p.level }));
       var packEl = hudEls.hudPack;
       var packBarEl = hudEls.hudPackBar;
       var packFillEl = hudEls.hudPackFill;
@@ -61340,8 +61725,8 @@
         var remain = Math.max(0, 30 - eng.packBattleTime);
         if (packEl.classList.contains('hidden')) packEl.classList.remove('hidden');
         if (packBarEl.classList.contains('hidden')) packBarEl.classList.remove('hidden');
-        setText(packEl, '影狼 x' + eng.shadowWolves.length +
-          ' · ' + (remain > 0 ? '剩 ' + Math.ceil(remain) + ' 秒' : '已滿 30 秒'));
+        setText(packEl, JB.t('packWolves') + eng.shadowWolves.length +
+          ' · ' + (remain > 0 ? JB.t('packLeft', { s: Math.ceil(remain) }) : JB.t('packDone')));
         setWidth(packFillEl, (remain / 30) * 100);
       } else {
         if (!packEl.classList.contains('hidden')) packEl.classList.add('hidden');
@@ -61354,7 +61739,7 @@
       var pct = p.level >= JB.LEVELS.length ? 100 :
         Math.min(100, Math.max(0, ((p.xp - curBase) / (nextXp - curBase)) * 100));
       setWidth(hudEls.xpFill, pct);
-      setText(hudEls.xpText, '妖力 ' +
+      setText(hudEls.xpText, JB.t('xpLabel') + ' ' +
         Math.floor(p.xp) + ' / ' + (p.level >= JB.LEVELS.length ? 1280 : nextXp));
       var traitEl = hudEls.hudTraits;
       var slotCount = eng.traitSlotCount();
@@ -61363,7 +61748,7 @@
         var tid = p.traits[ti];
         if (tid) {
           traitHtml += '<span class="trait-slot filled ' + JB.TRAITS[tid].slotClass + '">' +
-            JB.TRAITS[tid].name + '</span>';
+            JB.locName(JB.TRAITS[tid]) + '</span>';
         } else {
           // HUD slim: empty slots keep only the faint frame, no text.
           traitHtml += '<span class="trait-slot"></span>';
@@ -61373,12 +61758,12 @@
       // HUD slim: time + devour merged to one line on desktop
       // ('01:45 · 吞噬 309'); mobile shows time only (devour hides).
       setText(hudEls.hudTime, isTouch ? fmtTime(eng.time) :
-        fmtTime(eng.time) + ' · 吞噬 ' + p.devourCount);
-      setText(hudEls.hudDevour, '吞噬：' + p.devourCount);
+        fmtTime(eng.time) + JB.t('devourMid') + p.devourCount);
+      setText(hudEls.hudDevour, JB.t('devourLabel') + p.devourCount);
       var comboEl = hudEls.hudCombo;
       if (p.combo >= 3) {
         if (comboEl.classList.contains('hidden')) comboEl.classList.remove('hidden');
-        setText(comboEl, '連食 x' + p.combo);
+        setText(comboEl, JB.t('comboLabel') + p.combo);
       } else if (!comboEl.classList.contains('hidden')) {
         comboEl.classList.add('hidden');
       }
@@ -61392,11 +61777,15 @@
       picks.forEach(function (c, idx) {
         var btn = document.createElement('button');
         btn.className = 'upgrade-card';
+        // PR2: localised name/desc; capped cards show their level
+        // (Lv cur/max) so the max stays visible even though the
+        // （…） / (…) parenthetical is stripped from the face (HUD slim).
+        var lvl = c.max ? ' · ' + JB.t('cardLevel', { cur: c.level || 0, max: c.max }) : '';
         btn.innerHTML = '<span class="key-badge">' + (idx + 1) + '</span>' +
-          '<span class="card-name">' + c.name + '</span>' +
+          '<span class="card-name">' + JB.locName(c) + lvl + '</span>' +
           // HUD slim: card faces drop the cap parentheticals
           // （可疊加）/（上限+60%）/（上限 +96%）; the choice data is untouched.
-          '<span class="card-desc">' + c.desc.replace(/（[^）]*）/g, '') + '</span>';
+          '<span class="card-desc">' + JB.locDesc(c).replace(/（[^）]*）|\([^)]*\)/g, '') + '</span>';
         btn.addEventListener('click', function (ev) {
           engine.pickLevelUpCard(idx);
           // Hand keyboard focus straight back to the game so WASD moves
@@ -61416,10 +61805,10 @@
       // matches the real slot count (2 slots -> '1 / 2', not '1 / 2 / 3').
       var keyList = [];
       for (var ki = 0; ki < slotCount; ki++) keyList.push(String(ki + 1));
-      document.getElementById('traitTitle').textContent = '吞噬特性「' + td.name + '」';
-      document.getElementById('traitDesc').textContent = td.desc;
+      document.getElementById('traitTitle').textContent = JB.t('traitTitleWith', { name: JB.locName(td) });
+      document.getElementById('traitDesc').textContent = JB.locDesc(td);
       document.getElementById('traitSub').textContent =
-        '特性槽已滿 · 按 ' + keyList.join(' / ') + ' 替換 · Esc 放棄';
+        JB.t('traitSubFull', { keys: keyList.join(' / ') });
       var row = document.getElementById('traitCards');
       row.innerHTML = '';
       current.slice(0, slotCount).forEach(function (tid, idx) {
@@ -61427,9 +61816,9 @@
         var btn = document.createElement('button');
         btn.className = 'upgrade-card';
         btn.innerHTML = '<span class="key-badge">' + (idx + 1) + '</span>' +
-          '<span class="card-slot">替換槽 ' + (idx + 1) + '</span>' +
-          '<span class="card-name">' + cur.name + ' → ' + td.name + '</span>' +
-          '<span class="card-desc">舊：' + cur.desc + '</span>';
+          '<span class="card-slot">' + JB.t('traitSlot', { n: idx + 1 }) + '</span>' +
+          '<span class="card-name">' + JB.locName(cur) + ' → ' + JB.locName(td) + '</span>' +
+          '<span class="card-desc">' + JB.t('traitOld') + JB.locDesc(cur) + '</span>';
         btn.addEventListener('click', function (ev) {
           engine.pickTraitSlot(idx);
           if (ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
@@ -61442,9 +61831,9 @@
       els.hud.classList.add('hidden');
       els.end.classList.remove('hidden');
       document.getElementById('endStats').innerHTML =
-        '<div>形態：' + summary.formName + '（' + summary.level + ' 級）</div>' +
-        '<div>吞噬：' + summary.devourCount + ' · 最高連食：x' + summary.maxCombo + '</div>' +
-        '<div>用時：' + fmtTime(summary.time) + '</div>';
+        '<div>' + JB.t('endForm', { form: JB.formName(summary.level), level: summary.level }) + '</div>' +
+        '<div>' + JB.t('endDevour', { n: summary.devourCount, m: summary.maxCombo }) + '</div>' +
+        '<div>' + JB.t('endTime', { t: fmtTime(summary.time) }) + '</div>';
     }
   });
   engine.isTouch = isTouch;
@@ -61461,6 +61850,33 @@
       if (ev.currentTarget && ev.currentTarget.blur) ev.currentTarget.blur();
     });
   }
+  // PR2 i18n: apply the current language to every static DOM string.
+  // Dynamic strings (HUD, canvas, modals) read JB.t() at render time.
+  // The toggle lives on the start screen only; the choice persists.
+  JB._applyLangUI = function () {
+    document.title = JB.t('title');
+    var set = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
+    var setHtml = function (id, html) { var el = document.getElementById(id); if (el) el.innerHTML = html; };
+    set('gameTitle', JB.t('title'));
+    setHtml('startSub', JB.t('startSub'));
+    set('btnStart', JB.t('btnStart'));
+    set('btnLang', JB.lang === 'zh' ? 'English' : '繁體中文');
+    set('levelUpTitle', JB.t('levelUpTitle'));
+    set('levelUpSub', JB.t('levelUpSub'));
+    set('traitTitle', JB.t('traitTitle'));
+    set('pauseTitle', JB.t('pauseTitle'));
+    set('btnResume', JB.t('btnResume'));
+    set('btnRestart', JB.t('btnRestart'));
+    set('endTitle', JB.t('endTitle'));
+    set('btnRetry', JB.t('btnRetry'));
+    var cv = document.getElementById('gameCanvas');
+    if (cv) cv.setAttribute('aria-label', JB.t('ariaCanvas'));
+    // HUD dynamic lines refresh on the next frame; force the cached
+    // setText values to re-render in the new language.
+    if (hudEls) { for (var k in hudEls) { if (hudEls[k]) hudEls[k]._lastText = null; } }
+  };
+  JB._applyLangUI();
+  wireButton('btnLang', function () { JB.setLang(JB.lang === 'zh' ? 'en' : 'zh'); });
   wireButton('btnStart', function () { engine.startRun('wolf', { opening: true }); });
   wireButton('btnRetry', function () { engine.startRun('wolf'); });
   wireButton('btnResume', function () { engine.togglePause(); });
