@@ -41,26 +41,33 @@
     font-variant-numeric:tabular-nums;}
   .hud-tl{left:calc(12px + env(safe-area-inset-left,0px));}
   .hud-tr{right:calc(12px + env(safe-area-inset-right,0px));text-align:right;}
-  .level-badge{font-size:16px;font-weight:bold;color:var(--gold-bright);margin-bottom:6px;
+  .level-badge{font-size:17px;font-weight:bold;color:var(--gold-bright);margin-bottom:6px;
     text-shadow:0 2px 4px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     height:22px;line-height:22px;}
-  .bar-wrap{width:100%;height:14px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.18);
-    border-radius:3px;overflow:hidden;margin-bottom:6px;position:relative;}
-  .bar-wrap.xp{height:14px;}
-  .bar-fill-hp{height:100%;background:linear-gradient(90deg,#8f1d1d,#e03131);transition:width .08s;}
-  .bar-fill-xp{height:100%;background:linear-gradient(90deg,#1f7a53,#38b87c);transition:width .08s;}
-  .bar-text{position:absolute;inset:0;font-size:10px;line-height:12px;text-align:center;color:#fff;text-shadow:0 1px 2px #000;}
-  .hud-stat{font-size:15px;font-weight:bold;text-shadow:0 2px 4px #000;margin-bottom:4px;
+  /* Juice pack 3 HUD (Sonnet 1.8): text >=13px with black outline,
+     bar frame is a pre-rendered 9-slice ink-brush border (inline
+     SVG, slice 12) so the bars read as brush strokes, not boxes. */
+  .bar-wrap{width:100%;height:28px;background:rgba(0,0,0,.72);position:relative;
+    border:6px solid transparent;margin-bottom:6px;box-sizing:border-box;
+    border-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Cpath d='M3 5 L14 2 L24 4 L33 3 L34 13 L32 23 L34 32 L23 34 L13 32 L3 34 L2 23 L4 13 Z' fill='none' stroke='%23d4a948' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M5 7 L15 5 L25 6 L31 5 L32 14 L30 22 L31 30 L22 31 L14 30 L5 31 L4 22 L6 14 Z' fill='none' stroke='%23000' stroke-width='1.4' opacity='.65'/%3E%3C/svg%3E") 12 stretch;}
+  .bar-wrap.xp{height:28px;}
+  .bar-fill-hp{position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#8f1d1d,#e03131);transition:width .08s;}
+  .bar-ghost{position:absolute;left:0;top:0;height:100%;background:rgba(255,255,255,.85);}
+  .bar-fill-xp{position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#1f7a53,#38b87c);transition:width .08s;}
+  .bar-text{position:absolute;inset:0;font-size:13px;line-height:16px;text-align:center;color:#fff;font-weight:bold;
+    text-shadow:1px 0 0 #000,-1px 0 0 #000,0 1px 0 #000,0 -1px 0 #000,0 2px 4px #000;}
+  .hud-tl,.hud-tr{text-shadow:1px 0 0 #000,-1px 0 0 #000,0 1px 0 #000,0 -1px 0 #000,0 2px 4px #000;}
+  .hud-stat{font-size:16px;font-weight:bold;text-shadow:0 2px 4px #000;margin-bottom:4px;
     white-space:nowrap;overflow:hidden;height:20px;line-height:20px;}
   .hud-traits{display:flex;gap:6px;margin-top:6px;height:26px;}
   .trait-slot{flex:1 1 0;min-width:0;padding:3px 4px;border:1px solid rgba(212,169,72,.45);border-radius:4px;
-    background:rgba(0,0,0,.62);font-size:12px;font-weight:bold;text-align:center;color:var(--muted);
+    background:rgba(0,0,0,.62);font-size:13px;font-weight:bold;text-align:center;color:var(--muted);
     white-space:nowrap;overflow:hidden;line-height:18px;}
   .trait-slot.filled{color:#fff;}
   .trait-slot.flame{border-color:#ff7a1a;color:#ffb37a;box-shadow:0 0 10px rgba(255,122,26,.45);}
   .trait-slot.iron{border-color:#cfd8e3;color:#e8eef6;box-shadow:0 0 10px rgba(190,205,225,.4);}
   .trait-slot.thunder{border-color:#b26bff;color:#d3b3ff;box-shadow:0 0 10px rgba(178,107,255,.45);}
-  .hud-combo{font-size:14px;color:var(--blood-bright);font-weight:900;text-shadow:none;
+  .hud-combo{font-size:15px;color:var(--blood-bright);font-weight:900;text-shadow:none;
     height:19px;line-height:19px;white-space:nowrap;overflow:hidden;}
   #hudPack{height:19px;line-height:19px;white-space:nowrap;overflow:hidden;margin-bottom:0;}
   #hudDevour{display:none;}
@@ -109,13 +116,23 @@
   .trait-compare .new{color:#f5d061;}
   .trait-compare .old{color:#9a8f80;}
   #btnTraitDiscard{min-width:0;margin-top:16px;}
-  .hud-next{font-size:12px;color:#cbbba3;height:17px;line-height:17px;white-space:nowrap;overflow:hidden;text-shadow:0 1px 3px #000;}
+  .hud-next{font-size:13px;color:#e8dcc8;height:18px;line-height:18px;white-space:nowrap;overflow:hidden;text-shadow:0 1px 3px #000;}
   #touchNotice{position:fixed;inset:0;z-index:45;background:rgba(6,5,9,.85);display:flex;align-items:center;justify-content:center;padding:18px;}
   #touchNotice .panel{max-width:min(430px,92vw);}
   #touchBody{font-size:15px;line-height:1.8;color:#d8ccb8;margin-bottom:20px;}
   #btnTouchContinue{min-width:0;}
   .end-cards{font-size:14px;color:#cbbba3;line-height:1.7;}
   #endStats{background:rgba(8,7,11,.72);border:1px solid rgba(212,169,72,.3);border-radius:6px;padding:16px 30px;}
+  /* Juice pack 3 death screen (Sonnet 1.8): ink-bleed title over a
+     canvas that reuses the torn-claw stamps slashed diagonally. */
+  #endScreen{overflow:hidden;}
+  #endClawCanvas{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);
+    width:min(820px,96vw);height:auto;pointer-events:none;opacity:.92;}
+  #endScreen .title,#endScreen .stats,#endScreen .btn{position:relative;z-index:2;}
+  #endTitle.death-title{color:#f2e9d8;letter-spacing:22px;
+    text-shadow:0 0 6px rgba(200,25,25,.9),0 0 22px rgba(120,5,15,.85),
+      3px 3px 0 rgba(60,0,0,.8),-2px 1px 0 rgba(0,0,0,.9),0 6px 18px #000;}
+
   @media (max-width:640px){
     .title{font-size:32px;}
     .cards-row{flex-direction:column;align-items:stretch;width:min(340px,92vw);}
@@ -237,7 +254,7 @@
 <div id="hud" class="hidden">
   <div class="hud-tl">
     <div id="hudLevel" class="level-badge">白狼幼崽</div>
-    <div class="bar-wrap"><div id="hpFill" class="bar-fill-hp" style="width:100%"></div><div id="hpText" class="bar-text">100 / 100</div></div>
+    <div class="bar-wrap"><div id="hpGhost" class="bar-ghost" style="width:100%"></div><div id="hpFill" class="bar-fill-hp" style="width:100%"></div><div id="hpText" class="bar-text">100 / 100</div></div>
     <div class="bar-wrap xp"><div id="xpFill" class="bar-fill-xp" style="width:0%"></div><div id="xpText" class="bar-text">妖力 0 / 38</div></div>
     <div id="hudNext" class="hud-next"></div>
     <div id="hudTraits" class="hud-traits"></div>
@@ -295,7 +312,8 @@
 </div>
 
 <div id="endScreen" class="screen hidden">
-  <h1 class="title" id="endTitle" style="font-size:34px;">倒下</h1>
+  <canvas id="endClawCanvas" width="820" height="380" aria-hidden="true"></canvas>
+  <h1 class="title" id="endTitle" style="font-size:44px;">倒下</h1>
   <div id="endStats" class="stats"></div>
   <button id="btnRetry" class="btn">再嚟一局 (Enter)</button>
 </div>
@@ -51906,11 +51924,11 @@
           const clawTier = player.level >= 8 ? 3
             : (player.level >= 6 ? 2 : (player.level >= 4 ? 1 : 0));
           engine.spawnSlash(player.x, player.y, centre, range, color,
-            { tier: clawTier, marks: clawTier >= 2 ? 5 : 4, dir: clawDir });
+            { tier: clawTier, marks: 5, dir: clawDir });
           // Lv4-5: a second rake back across the same 90° (one damage pass).
           if (player.level >= 4 && player.level < 6) {
             engine.spawnSlash(player.x, player.y, centre + 0.2, range * 1.06, color,
-              { tier: 1, marks: 4, dir: -clawDir });
+              { tier: 1, marks: 5, dir: -clawDir });
           }
           engine.addShake(0.08, hits.some(e => e.elite) ? 2.6 : 1.5);
           // Lv8: air wave with the triple arc.
@@ -51922,7 +51940,7 @@
           if (moshi) engine._consumeMoshi(player);
           for (const e of hits) {
             engine.damageEnemy(e, dmg, {
-              source: 'claw',
+              source: 'claw', angle: centre,
               traitFire: !!(player.traits && player.traits.includes('yanshi')),
               traitThunder: !!(player.traits && player.traits.includes('leiting')),
             });
@@ -52557,6 +52575,103 @@
       return spr;
     }
 
+    // Juice pack 3 (Sonnet 1.1): pre-rendered soft ground-shadow
+    // sprite (128x64 radial ellipse, rgba(0,0,0,.35) core fading
+    // out). Every actor blits it scaled under its feet instead of
+    // the old flat hard-edged ellipse; zero per-frame gradients.
+    _groundShadowSprite() {
+      if (this._groundShadowSpr) return this._groundShadowSpr;
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 64;
+      const g = c.getContext('2d');
+      g.translate(64, 32); g.scale(1, 0.5);
+      const grad = g.createRadialGradient(0, 0, 4, 0, 0, 62);
+      grad.addColorStop(0, 'rgba(0,0,0,0.42)');
+      grad.addColorStop(0.55, 'rgba(0,0,0,0.35)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grad;
+      g.beginPath(); g.arc(0, 0, 62, 0, Math.PI * 2); g.fill();
+      this._groundShadowSpr = c;
+      return c;
+    }
+
+    _drawGroundShadow(ctx, x, y, w, alpha) {
+      const spr = this._groundShadowSprite();
+      if (alpha != null) ctx.globalAlpha = alpha;
+      ctx.drawImage(spr, x - w / 2, y - w / 4, w, w / 2);
+      if (alpha != null) ctx.globalAlpha = 1;
+    }
+
+    // Juice pack 3 (Sonnet 1.4): persistent death-decal layer.
+    // One 2048x2048 offscreen canvas mapped over the arena world
+    // rect [-1000,1000]^2; each death bakes an irregular ink blot
+    // (4-6 overlapping blobs + drag tail, rgba(60,0,0,0.5)) into
+    // it once, then the layer is a single drawImage per frame in
+    // world space, so camera scroll is handled by the transform.
+    // Every 5s the whole layer fades 2% (destination-out), so old
+    // kills sink into the ground instead of piling up forever.
+    _decalLayer(engine) {
+      if (!this._decalCanvas) {
+        this._decalCanvas = document.createElement('canvas');
+        this._decalCanvas.width = this._decalCanvas.height = 2048;
+        this._decalCtx = this._decalCanvas.getContext('2d');
+        this._decalFadeAt = 0;
+        this._decalSeed = 987654321;
+        this._decalStats = { baked: 0, fades: 0 };
+      }
+      const g = this._decalCtx;
+      if (engine._decalReset) {
+        g.clearRect(0, 0, 2048, 2048);
+        this._decalFadeAt = engine.time + 5;
+        this._decalStats = { baked: 0, fades: 0 };
+        engine._decalReset = false;
+      }
+      const K = 2048 / 2000; // world -> layer px
+      const rand = () => {
+        this._decalSeed = (this._decalSeed * 1103515245 + 12345) & 0x7fffffff;
+        return this._decalSeed / 0x7fffffff;
+      };
+      while (engine._decalQueue.length) {
+        const d = engine._decalQueue.shift();
+        const cx = (d.x + 1000) * K, cy = (d.y + 1000) * K;
+        const base = Math.max(20, d.r * (d.elite ? 3.0 : 2.0)) * K;
+        g.save();
+        g.fillStyle = d.elite ? 'rgba(110,10,16,0.72)' : 'rgba(96,8,14,0.66)';
+        const blobs = 4 + Math.floor(rand() * 3);
+        for (let i = 0; i < blobs; i++) {
+          const a = rand() * Math.PI * 2;
+          const dist = rand() * base * 0.55;
+          const br = base * (0.32 + rand() * 0.4);
+          g.beginPath();
+          g.ellipse(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist * 0.7,
+            br, br * (0.55 + rand() * 0.3), rand() * Math.PI, 0, Math.PI * 2);
+          g.fill();
+        }
+        // Drag tail: a smeared streak off one side.
+        const ta = rand() * Math.PI * 2;
+        g.strokeStyle = 'rgba(96,8,14,0.55)';
+        g.lineCap = 'round';
+        g.lineWidth = base * 0.34;
+        g.beginPath();
+        g.moveTo(cx, cy);
+        g.lineTo(cx + Math.cos(ta) * base * 1.5,
+          cy + Math.sin(ta) * base * 1.05);
+        g.stroke();
+        g.restore();
+        this._decalStats.baked += 1;
+      }
+      if (engine.time >= this._decalFadeAt && this._decalStats.baked > 0) {
+        g.save();
+        g.globalCompositeOperation = 'destination-out';
+        g.fillStyle = 'rgba(0,0,0,0.02)';
+        g.fillRect(0, 0, 2048, 2048);
+        g.restore();
+        this._decalStats.fades += 1;
+        this._decalFadeAt = engine.time + 5;
+      }
+      return this._decalCanvas;
+    }
+
     _drawGlow(ctx, sprite, x, y, r, alpha) {
       if (alpha != null) ctx.globalAlpha = alpha;
       ctx.drawImage(sprite, x - r, y - r, r * 2, r * 2);
@@ -52623,6 +52738,9 @@
           [1, 'rgba(7, 7, 11, 0)']]);
         ctx.drawImage(calmSpr, camX - calmR, camY - calmR, calmR * 2, calmR * 2);
       }
+      // Juice pack 3: death decals sit on the ground, under the
+      // boundary, mist and every actor (world-space single blit).
+      ctx.drawImage(this._decalLayer(engine), -1000, -1000, 2000, 2000);
       this._drawArenaBoundary(ctx, engine);
       // P6: mist is pure background — under shadow wolves, enemies,
       // player, telegraphs, projectiles and crystals alike.
@@ -52867,8 +52985,7 @@
         // Flat aura discs (no gradient): soul-fire halo + ground shadow.
         ctx.fillStyle = flash ? 'rgba(255,150,170,0.20)' : 'rgba(123,63,228,0.16)';
         ctx.beginPath(); ctx.ellipse(0, 0, r * 1.85, r * 1.35, sw.angle, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(0,0,0,0.42)';
-        ctx.beginPath(); ctx.ellipse(0, r * 0.78, r * 1.35, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+        this._drawGroundShadow(ctx, 0, r * 0.78, r * 2.9, 0.85); // juice3 sprite
         ctx.rotate(sw.angle);
         const breathe = 1 + 0.03 * Math.sin(t * 3.1 + idx * 1.7);
         ctx.scale(1, breathe);
@@ -53504,10 +53621,11 @@
           const ar = e.radius * 2.4 * flick;
           ctx.drawImage(auraSpr, -ar, -ar, ar * 2, ar * 2);
         }
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-        ctx.beginPath();
-        ctx.ellipse(0, e.radius * 0.72, e.radius * 0.9, e.radius * 0.42, 0, 0, Math.PI * 2);
-        ctx.fill();
+        // Juice pack 3: soft pre-rendered ground shadow (elite
+        // 1.3x wider), drawn before the body in the same scaled
+        // space the old flat ellipse used.
+        this._drawGroundShadow(ctx, 0, e.radius * 0.72,
+          e.radius * 2.1 * (e.elite ? 1.3 : 1), e.elite ? 1 : 0.92);
         // P4 identity ring: behaviour types keep a colour-coded
         // ground ring so they stay identifiable inside a crowd.
         if (!e.elite && (e.ai === 'ranged' || e.ai === 'dasher' || e.ai === 'heavy')) {
@@ -54294,6 +54412,26 @@
           ctx.restore();
         }
         ctx.restore();
+        // Claw D ghost: previous-frame silhouette, alpha 0.4, 2 frames
+        // (player-local coords: ghost world pos minus player pos).
+        if (this._clawGhost) {
+          const gAge = t - this._clawGhost.born;
+          if (gAge >= 0 && gAge < 0.034) {
+            const g = this._clawGhost;
+            ctx.save();
+            ctx.translate(g.x - p.x, g.y - p.y);
+            ctx.rotate(g.angle);
+            ctx.globalAlpha = 0.4 * (1 - gAge / 0.034);
+            ctx.fillStyle = level <= 3 ? '#bfe3ff' : '#8fb8ff';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, g.r * 1.5, g.r * 0.85, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(g.r * 1.35, 0, g.r * 0.62, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
         this._afterimageCount = this._afterimages.length;
       }
       // Anchor silhouette params: cub short/round/big-head, blood wolf
@@ -54315,18 +54453,19 @@
       if (level <= 9) {
         const shSquash = 1 - 0.06 * moving;
         ctx.save();
-        ctx.fillStyle = 'rgba(0,0,0,0.34)';
-        ctx.beginPath(); ctx.ellipse(-r * 0.08, r * 0.82, r * 1.62 * shape.len, r * 0.62 * shSquash, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(0,0,0,0.52)';
-        ctx.beginPath(); ctx.ellipse(-r * 0.05, r * 0.74, r * 1.28 * shape.len, r * 0.46 * shSquash, 0, 0, Math.PI * 2); ctx.fill();
+        // Juice pack 3: soft sprite shadow (ambient + core pass),
+        // paw contact ellipses below kept for the planted feel.
+        this._drawGroundShadow(ctx, -r * 0.08, r * 0.82,
+          r * 3.5 * shape.len, 0.8 * shSquash);
+        this._drawGroundShadow(ctx, -r * 0.05, r * 0.74,
+          r * 2.7 * shape.len, 0.95);
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         for (const px of [0.42, -0.5]) for (const py of [-0.5, 0.5]) {
           ctx.beginPath(); ctx.ellipse(r * px * shape.len, r * (py + 0.34), r * 0.3, r * 0.13, 0, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
       } else {
-        ctx.fillStyle = 'rgba(0,0,0,0.32)';
-        ctx.beginPath(); ctx.ellipse(0, r * 0.96, r * 0.85, r * 0.24, 0, 0, Math.PI * 2); ctx.fill();
+        this._drawGroundShadow(ctx, 0, r * 0.96, r * 1.9, 0.9); // juice3
       }
 
       // Blood-boil glow (accepted, unchanged).
@@ -54469,6 +54608,19 @@
           sq.sx = 1.18; sq.sy = 0.86; sq.vx = 0; sq.vy = 0;
         }
         sq.lastFire = Math.max(sq.lastFire, fireAt);
+        // Claw D: claw swing stretches the wolf toward the attack
+        // direction (scaleX 1.10 / scaleY 0.92, spring recovers in
+        // ~70-90ms) + a 2-frame alpha-0.4 ghost at the swing start.
+        const clawAt = Math.max(...((p.charState || {}).clawLastFireAt || [-10]));
+        if (clawAt > (sq.lastClaw != null ? sq.lastClaw : -10)) {
+          sq.sx = 1.10; sq.sy = 0.92; sq.vx = 0; sq.vy = 0;
+          this._clawGhost = { x: p.x, y: p.y, angle: p.angle || 0, r, born: t };
+          this._clawStretchLog = this._clawStretchLog || [];
+          this._clawStretchLog.push({ sx: sq.sx, sy: sq.sy,
+            time: Math.round(t * 100) / 100 });
+          if (this._clawStretchLog.length > 20) this._clawStretchLog.shift();
+        }
+        sq.lastClaw = Math.max(sq.lastClaw != null ? sq.lastClaw : -10, clawAt);
         if (hurtFlash && !sq.hurt) { sq.sx = 0.88; sq.sy = 1.12; sq.vx = 0; sq.vy = 0; }
         sq.hurt = hurtFlash;
         if (devourFlash && !sq.dev) { sq.sx = 1.06; sq.sy = 1.06; sq.vx = 0; sq.vy = 0; }
@@ -56382,8 +56534,10 @@
           const bend = Math.sin(t * Math.PI) * (rand() - 0.5) * 14;
           const env = Math.pow(Math.sin(Math.PI * Math.min(1, 0.02 + t * 0.96)), 0.7);
           const wHalf = wid * 0.5 * env;
-          const toothT = (k % 2 ? 1 : -1) * (1.5 + rand() * 3.5) * env;
-          const toothB = (k % 2 ? -1 : 1) * (1.5 + rand() * 3.5) * env;
+          // Claw C: sharper torn teeth (flip every sample, deeper
+          // bite) so the edge reads ripped, not smooth.
+          const toothT = (k % 2 ? 1 : -1) * (2.5 + rand() * 2.5) * env;
+          const toothB = (k % 2 ? -1 : 1) * (2.5 + rand() * 2.5) * env;
           top.push([x, cy + bend - wHalf + toothT]);
           bot.push([x, cy + bend + wHalf + toothB]);
           mid.push([x, cy + bend]);
@@ -56400,8 +56554,10 @@
           }
           g.closePath();
         };
-        // Black torn-edge underlay, offset down-right.
-        path(3, 3, 1.12); g.fillStyle = pal[0]; g.globalAlpha = 0.88; g.fill();
+        // Black torn-edge underlay, offset down-right. Claw D: pushed
+        // 1-2px further out + a soft wide pass as fake blur.
+        path(3, 3, 1.30); g.fillStyle = pal[0]; g.globalAlpha = 0.28; g.fill();
+        path(2, 2, 1.18); g.globalAlpha = 0.88; g.fill();
         // Deep-red gradient body.
         const grad = g.createLinearGradient(cx - len / 2, 0, cx + len / 2, 0);
         grad.addColorStop(0, pal[1]); grad.addColorStop(0.45, pal[2]);
@@ -56420,8 +56576,12 @@
           });
           g.stroke();
         }
-        // Moon-white core, middle stretch only.
+        // Moon-white core: middle 40% of the length only (Claw D),
+        // so it reads as torn-open flesh, not a glowing line.
+        g.save();
+        g.beginPath(); g.rect(cx - len * 0.2, 0, len * 0.4, 96); g.clip();
         path(0, 0, 0.30); g.fillStyle = pal[3]; g.globalAlpha = 0.85; g.fill();
+        g.restore();
         // Blood splatter: along the mark, biased to the exit half.
         g.globalAlpha = 0.9;
         for (let i = 0; i < 22; i++) {
@@ -56443,54 +56603,184 @@
     }
 
     _drawSlashesAndRings(ctx, engine) {
-      // Juice pack 2 torn claw: pre-rendered stamps rake across the
-      // facing, marks staggered 22ms apart, 0-55ms tear open
-      // (scaleX 0.35->1 easeOutCubic), hold to 145ms, fade to
-      // 440ms. Visual only: claw range/arc/cooldown/damage as-is.
+      // Claw C final (user pick 2026-12-12, replaces the D shape):
+      // five thin long parallel curved slits raked diagonally,
+      // with faint short afterimages trailing behind. Tweaks vs
+      // the variant mockup: sharper torn teeth, afterimages
+      // fainter + shorter (2 passes, -13/-6.5px, alpha .07/.15,
+      // 92/96% length) so they never fight the main marks, and
+      // the middle three marks longer with the sides shorter
+      // (208/256/278/256/208) for a natural claw-length falloff.
+      // Retained from D: each mark tears open along its length
+      // over 40ms, staggered 8ms per mark (sweep complete ~72ms),
+      // holds to 170ms, fades by 440ms; directional blood, wolf
+      // stretch and 30/36ms hit-stop live elsewhere and are
+      // untouched. Visual only: claw range/arc/cooldown/damage
+      // and locked values unchanged.
       for (const s of engine.slashes) {
-        if (!this._inView(s.x, s.y, s.radius + 60)) continue;
+        if (!this._inView(s.x, s.y, s.radius + 190)) continue;
         const age = (s.maxLife - s.life) * 1000; // ms since swing
         const dir = s.dir || 1;
         const tier = s.tier || 0;
-        const marks = s.marks || 4;
+        const marks = Math.max(1, Math.min(5, s.marks || 5));
         const R = s.radius;
-        const stamps = this._clawStamps(s.color);
+        const k = R / 120; // geometry scale (shadow rake R=52)
+        const fam = s.color === '#c9a7ff' ? 'violet'
+          : (s.color === '#f5d061' ? 'gold' : 'blood');
+        const pal = fam === 'violet'
+          ? ['#160a2a', '#3d1470', '#7b3fe4', '#e6ccff', '#a06bff']
+          : (fam === 'gold'
+            ? ['#1a1205', '#6b4a08', '#c6922b', '#fff3d6', '#e8b64c']
+            : ['#0a0507', '#4d000a', '#c80815', '#ffffff', '#ff2438']);
+        const lensBase = marks === 5 ? [208, 256, 278, 256, 208]
+          : (marks === 3 ? [232, 278, 232]
+            : Array.from({ length: marks }, (_, i) =>
+                278 - Math.abs(i - (marks - 1) / 2) * 36));
+        const lenScale = k * (1 + tier * 0.05);
+        const spacing = 27 * k * (1 + tier * 0.04);
+        const wid = (12.5 + tier * 1.2) * k;
+        const bend = 30 * k;
+        const fadeStart = Math.min(170, s.maxLife * 550);
+        const fadeEnd = Math.max(fadeStart + 1, s.maxLife * 1000);
         ctx.save();
         ctx.translate(s.x, s.y);
         ctx.rotate(s.angle);
-        for (let i = 0; i < marks; i++) {
-          const mAge = age - i * 22;
-          if (mAge < 0) continue;
-          let alpha, grow;
-          if (mAge < 55) {
-            const t = mAge / 55;
-            grow = 0.35 + 0.65 * (1 - Math.pow(1 - t, 3));
-            alpha = Math.min(1, t * 1.6);
-          } else if (mAge < 145) { grow = 1; alpha = 1; }
-          else {
-            const t = Math.min(1, (mAge - 145) / 295);
-            grow = 1; alpha = 1 - t * t;
+        ctx.scale(1, dir); // alternate swings mirror the rake
+        ctx.translate(R * 0.62, 0);
+        ctx.rotate(-0.85);
+        // Afterimages first (faint/short), main marks last.
+        const passes = [
+          { dx: -13 * k, a: 0.07, lenMul: 0.92 },
+          { dx: -6.5 * k, a: 0.15, lenMul: 0.96 },
+          { dx: 0, a: 1, lenMul: 1 },
+        ];
+        let drawn = 0, maxReveal = 0;
+        for (const pass of passes) {
+          const isMain = pass.a === 1;
+          for (let i = 0; i < marks; i++) {
+            const mAge = age - i * 8; // 8ms stagger per mark
+            if (mAge < 0) continue;
+            const reveal = Math.min(1, mAge / 40); // tear open 40ms
+            let ease = 1 - Math.pow(1 - reveal, 3);
+            if (!isMain) ease *= 0.94; // trails lag a touch
+            let alpha;
+            if (age < fadeStart) alpha = Math.min(1, mAge / 25);
+            else {
+              const ft = Math.min(1, (age - fadeStart) / (fadeEnd - fadeStart));
+              alpha = 1 - ft * ft;
+            }
+            alpha *= pass.a;
+            if (alpha <= 0.01 || ease <= 0.01) continue;
+            if (isMain) { drawn++; maxReveal = Math.max(maxReveal, ease); }
+            const len = lensBase[i] * lenScale * pass.lenMul;
+            const off = (i - (marks - 1) / 2) * spacing;
+            const staggerX = Math.abs(i - (marks - 1) / 2) * -7 * k;
+            const ox = pass.dx + staggerX;
+            const oy = off - pass.dx * 0.35;
+            // Deterministic teeth per swing+mark (no frame flicker);
+            // same seed every pass so trails match the main shape.
+            let seed = 4242 + (s.stampSeed || 0) * 131 + i * 977;
+            const rand = () => {
+              seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+              return seed / 0x7fffffff;
+            };
+            // Spine points up to the reveal frontier; width envelope
+            // pointed at both ends, tip tapers while tearing open.
+            const N = 30, top = [], bot = [];
+            for (let j = 0; j <= N; j++) {
+              const t = (j / N) * ease;
+              const x = ox + (t - 0.5) * len;
+              const spine = oy + Math.sin(t * Math.PI) * bend;
+              const env = Math.pow(Math.sin(Math.PI *
+                Math.min(1, 0.015 + t * 0.97)), 0.75);
+              const tip = ease >= 1 ? 1
+                : Math.max(0.06, Math.min(1, (ease - t) / 0.16));
+              const hw = wid * 0.5 * env * tip;
+              // Sharp torn teeth: flip every sample, deep bite.
+              const jT = (j % 2 ? 1 : -1) * (0.9 + rand() * 1.7) * k * env * tip;
+              const jB = (j % 2 ? -1 : 1) * (0.9 + rand() * 1.7) * k * env * tip;
+              top.push([x, spine - hw + jT, t, spine, hw]);
+              bot.push([x, spine + hw + jB, t, spine, hw]);
+            }
+            const poly = (wMul, dx, dy, t0, t1) => {
+              const seg = [];
+              for (let j = 0; j <= N; j++) {
+                if (top[j][2] < t0 || top[j][2] > t1) continue;
+                seg.push(j);
+              }
+              if (seg.length < 2) return false;
+              ctx.beginPath();
+              seg.forEach((j, n) => {
+                const x = top[j][0] + dx;
+                const y = oy + (top[j][1] - oy) * wMul + dy;
+                if (n === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+              });
+              for (let n = seg.length - 1; n >= 0; n--) {
+                const j = seg[n];
+                ctx.lineTo(bot[j][0] + dx, oy + (bot[j][1] - oy) * wMul + dy);
+              }
+              ctx.closePath();
+              return true;
+            };
+            // Black torn underlay, offset down-right.
+            if (poly(1.22, 3 * k, 4 * k, 0, 1)) {
+              ctx.globalAlpha = alpha * 0.9; ctx.fillStyle = pal[0]; ctx.fill();
+            }
+            // Blood body, bright toward the exit half.
+            if (poly(1, 0, 0, 0, 1)) {
+              const grad = ctx.createLinearGradient(ox - len / 2, 0, ox + len / 2, 0);
+              grad.addColorStop(0, pal[1]); grad.addColorStop(0.4, pal[2]);
+              grad.addColorStop(0.72, pal[4]); grad.addColorStop(1, pal[1]);
+              ctx.globalAlpha = alpha; ctx.fillStyle = grad; ctx.fill();
+            }
+            // Darker inner tear.
+            if (poly(0.55, 0, 0, 0, 1)) {
+              ctx.globalAlpha = alpha * 0.5; ctx.fillStyle = pal[1]; ctx.fill();
+            }
+            // White-hot core along most of the slit (smooth, no teeth).
+            {
+              const seg = [];
+              for (let j = 0; j <= N; j++) {
+                if (top[j][2] >= 0.1 && top[j][2] <= 0.9) seg.push(j);
+              }
+              if (seg.length >= 2) {
+                ctx.beginPath();
+                seg.forEach((j, n) => {
+                  const y = top[j][3] - top[j][4] * 0.24;
+                  if (n === 0) ctx.moveTo(top[j][0], y);
+                  else ctx.lineTo(top[j][0], y);
+                });
+                for (let n = seg.length - 1; n >= 0; n--) {
+                  const j = seg[n];
+                  ctx.lineTo(top[j][0], top[j][3] + top[j][4] * 0.24);
+                }
+                ctx.closePath();
+                ctx.globalAlpha = alpha * 0.92; ctx.fillStyle = pal[3]; ctx.fill();
+              }
+            }
+            // Sparse splatter on the main pass, exit half only.
+            if (isMain && ease > 0.6) {
+              ctx.globalAlpha = alpha * 0.9;
+              for (let n = 0; n < 4; n++) {
+                const t = 0.35 + rand() * 0.6;
+                const x = ox + (t - 0.5) * len + (rand() - 0.5) * 26 * k;
+                const y = oy + Math.sin(t * Math.PI) * bend +
+                  (rand() - 0.5) * wid * 2.4;
+                const r = (0.8 + rand() * 2.6) * k;
+                ctx.fillStyle = rand() < 0.5 ? pal[2] : pal[1];
+                ctx.beginPath();
+                ctx.ellipse(x, y, r * 1.6, r, rand() - 0.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
           }
-          if (alpha <= 0.01) continue;
-          const frac = marks === 1 ? 0.8 : 0.52 + (0.44 * i) / (marks - 1);
-          const rr = R * frac;
-          // Marks fan across the arc; centre mark leads the sweep.
-          const spread = (i - (marks - 1) / 2) * 0.16;
-          const sweep = dir * (-0.55 + 1.1 * Math.min(1, age / 160));
-          const ang = spread + sweep * 0.35;
-          const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr;
-          const len = R * (tier >= 2 ? 1.55 : 1.4) * (1 - i * 0.06);
-          const wid = len * 0.30;
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(ang + dir * Math.PI / 2 + spread * 0.6);
-          ctx.scale(dir * grow, 1);
-          ctx.globalAlpha = alpha * 0.96;
-          const stamp = stamps[(i + (s.stampSeed || 0)) % stamps.length];
-          ctx.drawImage(stamp, -len / 2, -wid / 2, len, wid);
-          ctx.restore();
         }
+        ctx.globalAlpha = 1;
         ctx.restore();
+        this._clawArcStats = { shape: 'C', marks, drawn,
+          reveal: Math.round(maxReveal * 100) / 100, ageMs: Math.round(age),
+          radius: R, dir, tier, trails: 2,
+          lens: lensBase.slice() };
       }
       for (const rg of engine.rings) {
         if (!this._inView(rg.x, rg.y, rg.radius + 30)) continue;
@@ -56584,6 +56874,28 @@
         ctx.strokeText(txt, cx, cy);
         ctx.fillStyle = cp.count >= 10 ? '#c9a7ff' : '#f5d061';
         ctx.fillText(txt, cx, cy);
+        ctx.restore();
+      }
+      // Juice pack 3: elite damage numbers — ancient-gold 18px,
+      // black outline, rise 28px over 450ms (easeOutCubic), pop
+      // scale 1.4 -> 1.0 in 80ms, fade over the last 150ms.
+      // Crits print bigger in blood red with a bang.
+      for (const n of engine._eliteDmgNums) {
+        if (!this._inView(n.x, n.y, 90)) continue;
+        const t = Math.min(1, n.age / 0.45);
+        const rise = 28 * (1 - Math.pow(1 - t, 3));
+        const pop = n.age < 0.08 ? 1.4 - 0.4 * (n.age / 0.08) : 1;
+        const fade = n.age > 0.3 ? Math.max(0, 1 - (n.age - 0.3) / 0.15) : 1;
+        const size = Math.round((n.crit ? 22 : 18) * pop);
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.textAlign = 'center';
+        ctx.font = '900 ' + size + 'px "Noto Serif TC", serif';
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+        const txt = String(Math.round(n.dmg)) + (n.crit ? '!' : '');
+        ctx.strokeText(txt, n.x, n.y - rise);
+        ctx.fillStyle = n.crit ? '#ff4757' : '#ffd94d';
+        ctx.fillText(txt, n.x, n.y - rise);
         ctx.restore();
       }
       ctx.textAlign = 'center';
@@ -57870,6 +58182,11 @@
       this._hitStopRemaining = 0; this._hitStopLastAt = -1e9;
       this._hitStopLog = [];
       this._comboPop = null; this._comboPopLastAt = -10;
+      // Juice pack 3 (2026-12-12, Sonnet items): death decal queue
+      // (renderer bakes into a persistent world layer), elite-only
+      // damage numbers (pooled, 100ms merge). Presentation only.
+      this._decalQueue = []; this._decalReset = true; this._decalCount = 0;
+      this._eliteDmgNums = []; this._eliteDmgPool = [];
       // Manga transitions: no timer/flag survives a restart. The opening
       // "already played" flag lives outside resetRun on purpose.
       this.comic = null;
@@ -58833,6 +59150,15 @@
         this._comboPop.timer -= rawDt;
         if (this._comboPop.timer <= 0) this._comboPop = null;
       }
+      // Juice pack 3: elite damage numbers live 450ms, then recycle.
+      for (let i = this._eliteDmgNums.length - 1; i >= 0; i--) {
+        const n = this._eliteDmgNums[i];
+        n.age += rawDt;
+        if (n.age >= 0.45) {
+          this._eliteDmgNums.splice(i, 1);
+          if (this._eliteDmgPool.length < 24) this._eliteDmgPool.push(n);
+        }
+      }
     }
 
     damagePlayer(rawDmg, attacker) {
@@ -58908,7 +59234,10 @@
       enemy.flashTimer = Math.max(enemy.flashTimer || 0, isClaw ? 0.15 : 0.09);
       if (isClaw) {
         enemy.hitStopTimer = enemy.elite ? 0.03 : 0.05;
-        this._triggerHitStop(enemy.elite ? 21 : 10,
+        // Claw D: claw connect hit-stop 30ms (elite 36ms) so the rake
+        // reads as claw-to-flesh. Other triggers unchanged (elite
+        // death stays 32ms, barrage still never triggers).
+        this._triggerHitStop(enemy.elite ? 36 : 30,
           enemy.elite ? 'claw-elite' : 'claw');
       }
       if (enemy.ai === 'ranged' || enemy.ai === 'dasher' || enemy.ai === 'heavy') {
@@ -58919,14 +59248,40 @@
       this.spawnParticles(enemy.x, enemy.y, '#ffffff', 2, 110, 0.2);
       if (isCrit) this.spawnParticles(enemy.x, enemy.y, '#f5d061', 10, 200, 0.4);
       if (isClaw) {
-        this.spawnParticles(enemy.x, enemy.y, '#ffffff', 4, 150, 0.2);
-        this.spawnParticles(enemy.x, enemy.y, '#ff4757', 4, 130, 0.24);
-        // Claw-mark slash v2: blood mist where the rake lands.
-        this.spawnParticles(enemy.x, enemy.y, '#c92a2a', 5, 90, 0.35);
-        this.spawnParticles(enemy.x, enemy.y, '#7a0e18', 3, 55, 0.45);
+        // Claw D: blood/sparks fly along the sweep direction (attack
+        // angle +-30-45 deg), fast start, drag-decayed inside 0.25s,
+        // instead of the old isotropic mist.
+        const atkA = (opts && Number.isFinite(opts.angle)) ? opts.angle
+          : Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
+        this.spawnClawBlood(enemy.x, enemy.y, atkA);
       }
       this.audio.playHit(!!enemy.elite, isCrit);
-      if (isCrit) {
+      // Juice pack 3: elite-only damage numbers (Sonnet, folded to
+      // elites so the field never floods). Pooled (cap 24), hits on
+      // the same elite inside 100ms merge into one rising number.
+      // Normal enemies show nothing here; their crit float below is
+      // unchanged, elites skip it so a crit never prints twice.
+      if (enemy.elite) {
+        let dn = null;
+        for (const n of this._eliteDmgNums) {
+          if (n.enemyId === enemy.id && this.time - n.lastAt < 0.1) { dn = n; break; }
+        }
+        if (dn) {
+          dn.dmg += dmg; dn.lastAt = this.time;
+          dn.x = enemy.x; dn.y = enemy.y - 150;
+          if (isCrit) dn.crit = true;
+        } else {
+          dn = this._eliteDmgPool.pop() || {};
+          dn.enemyId = enemy.id; dn.dmg = dmg; dn.crit = isCrit;
+          dn.x = enemy.x + (Math.random() - 0.5) * 18;
+          dn.y = enemy.y - 150;
+          dn.age = 0; dn.lastAt = this.time;
+          this._eliteDmgNums.push(dn);
+          if (this._eliteDmgNums.length > 24) {
+            this._eliteDmgPool.push(this._eliteDmgNums.shift());
+          }
+        }
+      } else if (isCrit) {
         this.floatingTexts.push({
           x: enemy.x + (Math.random() - 0.5) * 16,
           y: enemy.y - enemy.radius - 6,
@@ -58995,6 +59350,12 @@
 
     _killEnemy(enemy, idx) {
       this.enemies.splice(idx, 1);
+      // Juice pack 3: queue an ink-blood decal at the death spot;
+      // the renderer bakes it into the persistent ground layer so
+      // the battlefield keeps a visible kill record (Sonnet 1.4).
+      this._decalQueue.push({ x: enemy.x, y: enemy.y,
+        r: enemy.radius, elite: !!enemy.elite });
+      this._decalCount += 1;
       this.killCount += 1;
       if (enemy.elite) this.eliteKills += 1;
       this.spawnParticles(enemy.x, enemy.y, enemy.color, 10, 150, 0.42);
@@ -59687,6 +60048,10 @@
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const pt = this.particles[i];
         pt.life -= dt;
+        if (pt.drag) { // Claw D blood: decelerate inside its 0.25s life
+          const dk = Math.max(0, 1 - pt.drag * dt);
+          pt.vx *= dk; pt.vy *= dk;
+        }
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt;
         if (pt.life <= 0) {
@@ -59794,7 +60159,7 @@
       const o = opts || {};
       const life = o.life || 0.44; // juice pack 2: torn-claw timing
       this.slashes.push({ x, y, angle, radius, color, life, maxLife: life,
-        tier: o.tier || 0, marks: o.marks || 4, dir: o.dir || 1,
+        tier: o.tier || 0, marks: o.marks || 5, dir: o.dir || 1,
         stampSeed: (this._clawSwingSeq || 0) % 4 });
       if (this.slashes.length > 24) this.slashes.splice(0, this.slashes.length - 24);
     }
@@ -59837,6 +60202,29 @@
       this._devourFxThisFrame += spawned;
       this._devourFxEvent = (this._devourFxEvent || 0) + spawned;
       return spawned;
+    }
+
+    // Claw D: directional blood burst. 8 particles along the attack
+    // direction (+-30-45 deg spread), initial speed 180-250px/s,
+    // life 0.25s with drag so they decelerate and fade in place.
+    // Shares the MAX_PARTICLES budget; visual only.
+    spawnClawBlood(x, y, angle) {
+      const budget = JB.CONFIG.MAX_PARTICLES - this.particles.length;
+      const n = Math.min(8, Math.max(0, budget));
+      const cols = ['#c92a2a', '#ff4757', '#7a0e18', '#ffffff'];
+      for (let i = 0; i < n; i++) {
+        const a = angle + (Math.random() - 0.5) * (Math.PI / 180) * 75;
+        const sp = 180 + Math.random() * 70;
+        this.particles.push({
+          x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          color: cols[i % cols.length], size: 1.8 + Math.random() * 2.6,
+          life: 0.25, maxLife: 0.25, drag: 6,
+        });
+      }
+      this._clawBloodLog = this._clawBloodLog || [];
+      this._clawBloodLog.push({ n, angle: Math.round(angle * 100) / 100 });
+      if (this._clawBloodLog.length > 20) this._clawBloodLog.shift();
+      return n;
     }
 
     spawnParticles(x, y, color, count, speed, life) {
@@ -59951,7 +60339,20 @@
           hitStopLog: (this._hitStopLog || []).slice(),
           comboPop: this._comboPop ? this._comboPop.count : null,
           clawStamps: this.renderer._clawStampCount || 0,
+          clawArc: this.renderer._clawArcStats || null,
+          clawBlood: (this._clawBloodLog || []).slice(),
+          clawStretch: (this.renderer._clawStretchLog || []).slice(),
+          squash: this.renderer._squashState || null,
           eliteSilhouette: this.renderer._eliteSilhouette || null,
+        },
+        juice3: {
+          decalCount: this._decalCount || 0,
+          decalQueue: (this._decalQueue || []).length,
+          decalLayer: this.renderer._decalStats || null,
+          eliteDmgNums: (this._eliteDmgNums || []).map((n) => ({
+            dmg: Math.round(n.dmg), crit: !!n.crit,
+            age: Math.round(n.age * 1000) / 1000 })),
+          groundShadow: !!this.renderer._groundShadowSpr,
         },
       };
     }
@@ -60019,6 +60420,9 @@
   var isTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
     ('ontouchstart' in window);
   var hudEls = null;
+  // Juice pack 3 HP ghost bar: white residue holds, then chases
+  // the red bar down after a 400ms delay (industry standard).
+  var hpGhostPct = 100, hpLastPct = 100, hpDropAt = 0, hpGhostTick = 0;
   function setText(el, text) { if (el._lastText !== text) { el._lastText = text; el.textContent = text; } }
   function setWidth(el, pct) {
     var v = Math.round(pct * 10) / 10;
@@ -60053,7 +60457,7 @@
       // (was ~10 getElementById + unconditional writes per frame).
       if (!hudEls) {
         hudEls = {};
-        ['hudLevel', 'hudPack', 'hudPackBar', 'hudPackFill', 'hpFill', 'hpText', 'xpFill', 'xpText',
+        ['hudLevel', 'hudPack', 'hudPackBar', 'hudPackFill', 'hpFill', 'hpGhost', 'hpText', 'xpFill', 'xpText',
           'hudTraits', 'hudTime', 'hudDevour', 'hudCombo', 'hudNext']
           .forEach(function (id) { hudEls[id] = document.getElementById(id); });
       }
@@ -60078,7 +60482,23 @@
         if (!packEl.classList.contains('hidden')) packEl.classList.add('hidden');
         if (!packBarEl.classList.contains('hidden')) packBarEl.classList.add('hidden');
       }
-      setWidth(hudEls.hpFill, Math.max(0, (p.hp / p.maxHp) * 100));
+      var hpPct = Math.max(0, (p.hp / p.maxHp) * 100);
+      setWidth(hudEls.hpFill, hpPct);
+      // Juice pack 3 ghost bar: heal snaps it up; damage leaves a
+      // white residue that waits 400ms, then drains to the red bar.
+      var nowMs = performance.now();
+      var gDt = hpGhostTick ? Math.min(0.1, (nowMs - hpGhostTick) / 1000) : 0;
+      hpGhostTick = nowMs;
+      if (hpPct >= hpGhostPct) { hpGhostPct = hpPct; }
+      else {
+        if (hpPct < hpLastPct - 0.01) hpDropAt = nowMs;
+        if (nowMs - hpDropAt > 400) {
+          hpGhostPct = Math.max(hpPct,
+            hpGhostPct - (hpGhostPct - hpPct) * Math.min(1, gDt * 5) - gDt * 10);
+        }
+      }
+      hpLastPct = hpPct;
+      if (hudEls.hpGhost) setWidth(hudEls.hpGhost, hpGhostPct);
       setText(hudEls.hpText, Math.ceil(p.hp) + ' / ' + Math.ceil(p.maxHp));
       var curBase = JB.LEVELS[p.level - 1].xp;
       var nextXp = p.level < JB.LEVELS.length ? JB.LEVELS[p.level].xp : curBase + 1;
@@ -60214,6 +60634,37 @@
       hideAll();
       els.hud.classList.add('hidden');
       els.end.classList.remove('hidden');
+      // Juice pack 3 death screen: ink blot + torn-claw stamps
+      // (the juice2 pre-rendered set) slashed diagonally behind
+      // the ink-bleed title. Victory keeps a clean screen.
+      var endTitleEl = document.getElementById('endTitle');
+      if (endTitleEl) endTitleEl.classList.toggle('death-title', !won);
+      var clawCv = document.getElementById('endClawCanvas');
+      if (clawCv) {
+        var cg = clawCv.getContext('2d');
+        cg.clearRect(0, 0, clawCv.width, clawCv.height);
+        if (!won && engine.renderer && engine.renderer._clawStamps) {
+          var blot = cg.createRadialGradient(410, 170, 20, 410, 170, 330);
+          blot.addColorStop(0, 'rgba(60,0,0,0.55)');
+          blot.addColorStop(0.6, 'rgba(40,0,8,0.32)');
+          blot.addColorStop(1, 'rgba(40,0,8,0)');
+          cg.fillStyle = blot;
+          cg.fillRect(0, 0, clawCv.width, clawCv.height);
+          var stamps = engine.renderer._clawStamps('#ff4757');
+          cg.save();
+          cg.translate(410, 175);
+          cg.rotate(-0.62);
+          for (var mi = 0; mi < 4; mi++) {
+            var my = (mi - 1.5) * 58;
+            var mlen = 560 - Math.abs(mi - 1.5) * 70;
+            cg.globalAlpha = 0.95 - Math.abs(mi - 1.5) * 0.14;
+            cg.drawImage(stamps[mi % stamps.length],
+              -mlen / 2, my - 34, mlen, 68);
+          }
+          cg.restore();
+          cg.globalAlpha = 1;
+        }
+      }
       // Polish P3 death screen: level reached, kills/devours, qi to
       // the next change, cards picked this run, and the best record.
       var cardNames = (summary.cards || []).map(function (c) {
