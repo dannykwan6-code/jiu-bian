@@ -40,7 +40,7 @@
     background:rgba(8,7,11,.55);border:1px solid rgba(212,169,72,.22);
     font-variant-numeric:tabular-nums;}
   .hud-tl{left:calc(12px + env(safe-area-inset-left,0px));}
-  .hud-tr{right:calc(12px + env(safe-area-inset-right,0px));text-align:right;}
+  .hud-tr{right:calc(12px + env(safe-area-inset-right,0px));text-align:right;width:min(190px,calc(50vw - 24px));padding:5px 6px;}
   .level-badge{font-size:17px;font-weight:bold;color:var(--gold-bright);margin-bottom:6px;
     text-shadow:0 2px 4px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     height:22px;line-height:22px;}
@@ -53,7 +53,9 @@
   .bar-wrap.xp{height:28px;}
   .bar-fill-hp{position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#8f1d1d,#e03131);transition:width .08s;}
   .bar-ghost{position:absolute;left:0;top:0;height:100%;background:rgba(255,255,255,.85);}
-  .bar-fill-xp{position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#1f7a53,#38b87c);transition:width .08s;}
+  .bar-fill-xp{position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#4a148c,#7B2CBF);transition:width .08s;}
+  .bar-fill-xp.full{background:linear-gradient(90deg,#c6922b,#FFD166);animation:jbXpFull .45s ease-in-out infinite alternate;box-shadow:0 0 14px rgba(255,209,102,.85);}
+  @keyframes jbXpFull{from{filter:brightness(.92)}to{filter:brightness(1.28)}}
   .bar-text{position:absolute;inset:0;font-size:13px;line-height:16px;text-align:center;color:#fff;font-weight:bold;
     text-shadow:1px 0 0 #000,-1px 0 0 #000,0 1px 0 #000,0 -1px 0 #000,0 2px 4px #000;}
   .hud-tl,.hud-tr{text-shadow:1px 0 0 #000,-1px 0 0 #000,0 1px 0 #000,0 -1px 0 #000,0 2px 4px #000;}
@@ -137,7 +139,8 @@
     .title{font-size:32px;}
     .cards-row{flex-direction:column;align-items:stretch;width:min(340px,92vw);}
     .upgrade-card{width:100%;min-height:0;padding:16px;}
-    .hud-tl,.hud-tr{width:calc(50vw - 18px);padding:8px 9px;}
+    .hud-tl{width:calc(50vw - 18px);padding:8px 9px;}
+    .hud-tr{width:min(170px,calc(50vw - 18px));padding:4px 5px;}
     .level-badge{font-size:13px;height:36px;line-height:18px;white-space:normal;}
     .hud-stat{font-size:13px;}
     .hud-combo{font-size:14px;}
@@ -556,7 +559,7 @@
     DEVOUR_FX_TIER_PARTICLES: { normal: 12, combo: 22, boil: 30, elite: 38 },
     MAX_CORPSES: 80,
     LEVELUP_HEAL_PCT: 0, // P8: was 0.25; level-up keeps only the maxHp delta, no wash heal
-    EARLY_DMG_HALVE_TIME: 20,
+    EARLY_DMG_HALVE_TIME: 30, // P0-C: damage halved first 30s (was 20s)
     // P8: enemies out-scale the wolf over time so standing still dies and
     // late waves bite; XP yield cut lengthens the run toward 3-4 minutes
     // without touching the locked Lv9 1020 / Lv10 1280 thresholds.
@@ -621,9 +624,9 @@
       victoryTitle: '《九變》', victoryForm: '勝利 · {form}',
       victoryDevour: '吞噬：{n}', victoryCombo: '最高連食：x{n}',
       victoryTime: '遊戲時間：{t}', victoryRestart: '按 Enter 重新開始',
-      hintTouch: '拖動移動 · 靠近敵人自動爪擊',
-      hintKeys: 'WASD / 方向鍵移動 · 靠近敵人自動爪擊',
-      hintDevour: '走近血肉晶核吞噬 · 食得越多，狼越大',
+      hintTouch: '保持移動 · 靠近晶核吞噬',
+      hintKeys: '保持移動 · 靠近晶核吞噬',
+      hintDevour: '第一次吞噬：走近血肉晶核 · 食得越多，狼越大',
       endForm: '形態：{form}（{level} 級）',
       endDevour: '吞噬：{n} · 最高連食：x{m}', endTime: '用時：{t}',
       nimingBanner: '九命妖狼！', nimingFloat: '九命妖狼！致命傷豁免',
@@ -711,9 +714,9 @@
       victoryTitle: 'Nine Changes', victoryForm: 'Victory · {form}',
       victoryDevour: 'Devoured: {n}', victoryCombo: 'Best combo: x{n}',
       victoryTime: 'Time: {t}', victoryRestart: 'Press Enter to restart',
-      hintTouch: 'Drag to move · Claw nearby enemies automatically',
-      hintKeys: 'WASD / Arrow keys to move · Claw nearby enemies automatically',
-      hintDevour: 'Walk to flesh crystals to devour · The more you eat, the bigger the wolf',
+      hintTouch: 'Keep moving · Devour crystals up close',
+      hintKeys: 'Keep moving · Devour crystals up close',
+      hintDevour: 'First devour: walk to a flesh crystal · Eat more, grow bigger',
       endForm: 'Form: {form} (Lv {level})',
       endDevour: 'Devoured: {n} · Best combo: x{m}', endTime: 'Time: {t}',
       nimingBanner: 'NINE LIVES!', nimingFloat: 'Nine-Lived Demon Wolf! Death cheated',
@@ -52161,8 +52164,11 @@
           const clawDir = engine._clawSwingSeq % 2 ? 1 : -1;
           const clawTier = player.level >= 8 ? 3
             : (player.level >= 6 ? 2 : (player.level >= 4 ? 1 : 0));
+          // Batch claw size ladder (user): Lv1 45% / Lv2 65% /
+          // Lv3 90% / Lv4+ 100% visual size; hit range unchanged.
+          const clawSizeK = [0.45, 0.65, 0.90][player.level - 1] || 1;
           engine.spawnSlash(player.x, player.y, centre, range, color,
-            { tier: clawTier, marks: 5, dir: clawDir });
+            { tier: clawTier, marks: 5, dir: clawDir, sizeK: clawSizeK });
           // Lv4-5: a second rake back across the same 90° (one damage pass).
           if (player.level >= 4 && player.level < 6) {
             engine.spawnSlash(player.x, player.y, centre + 0.2, range * 1.06, color,
@@ -54555,8 +54561,14 @@
       // (r 30.4 -> 24.0) instead of growing; it lands on the transform
       // freeze + banner.
       const sizeK = level <= 3 ? 0.5625 : (level <= 9 ? 0.33 : 1);
+      // Batch 2026-12-12 (user): wolf body grows from Lv4 — +30%,
+      // dual-head Lv6-7 +35%, triple-head Lv8 +45%, Lv9 +50%;
+      // Lv10 human unchanged. Draw radius only; hitbox/devour/claw
+      // range/barrage origin untouched.
+      const bodyK = [1, 1, 1, 1.30, 1.30, 1.35, 1.35, 1.45, 1.50, 1][level - 1];
+      this._wolfBodyK = bodyK;
       let r = 17 * Math.min(JB.CONFIG.MAX_PLAYER_SCALE, p.scale) * pulse
-        * [2.0, 2.0, 2.0, 3.3, 3.42, 3.3, 3.15, 3.02, 3.18, 3.3][level - 1] * sizeK;
+        * [2.0, 2.0, 2.0, 3.3, 3.42, 3.3, 3.15, 3.02, 3.18, 3.3][level - 1] * sizeK * bodyK;
       // Finite guard（Lv3→Lv4 freeze 根因，2026-12-11）：畫身半徑變
       // 咗非有限值（毒死咗嘅 scale／pulse）會令下面每一個漸變都
       // throw。跌返去呢個等級嘅基礎半徑，畫面只係一幀細啲。
@@ -56862,7 +56874,7 @@
         const tier = s.tier || 0;
         const marks = Math.max(1, Math.min(5, s.marks || 5));
         const R = s.radius;
-        const k = R / 120; // geometry scale (shadow rake R=52)
+        const k = (R / 120) * (s.sizeK || 1); // geometry scale x claw size ladder
         const fam = s.color === '#c9a7ff' ? 'violet'
           : (s.color === '#f5d061' ? 'gold' : 'blood');
         const pal = fam === 'violet'
@@ -57017,7 +57029,7 @@
         ctx.restore();
         this._clawArcStats = { shape: 'C', marks, drawn,
           reveal: Math.round(maxReveal * 100) / 100, ageMs: Math.round(age),
-          radius: R, dir, tier, trails: 2,
+          radius: R, dir, tier, trails: 2, sizeK: s.sizeK || 1,
           lens: lensBase.slice() };
       }
       for (const rg of engine.rings) {
@@ -57108,7 +57120,7 @@
         ctx.font = '900 ' + size + 'px "Swei Bat Sans","Noto Serif TC",serif';
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
         const txt = JB.t('comboLabel') + cp.count;
-        const cx = p.x, cy = p.y - 58 * p.scale - rise;
+        const cx = p.x, cy = p.y - 66 * p.scale - rise; // batch: combo fixed over head
         ctx.strokeText(txt, cx, cy);
         ctx.fillStyle = cp.count >= 10 ? '#c9a7ff' : '#f5d061';
         ctx.fillText(txt, cx, cy);
@@ -58124,10 +58136,16 @@
         }
       }
       if (engine.state === 'playing' && engine.time < 14) {
-        const msg = engine.time < 7
+        const msg = engine.time < 8
           ? (engine.isTouch ? JB.t('hintTouch') : JB.t('hintKeys'))
           : JB.t('hintDevour');
         ctx.save();
+        // Batch: opening hint fades out over 6.5-8s, devour hint
+        // fades in 8-8.6s and out 12.8-14s; battle stays clean.
+        ctx.globalAlpha = engine.time < 8
+          ? Math.max(0, Math.min(1, (8 - engine.time) / 1.5))
+          : Math.max(0, Math.min(1, (engine.time - 8) / 0.6,
+              (14 - engine.time) / 1.2));
         ctx.textAlign = 'center';
         ctx.font = '15px "Noto Serif TC", sans-serif';
         const tw = Math.min(w - 32, 460);
@@ -59463,6 +59481,7 @@
         return;
       }
       p.hp -= finalDmg;
+      if (this.time < 30) p.invulnTimer = Math.max(p.invulnTimer || 0, 0.6); // P0-C post-hit grace
       p.flashTimer = 0.12;
       this._triggerHurtFx();
       this.audio.playHitThud();
@@ -59497,10 +59516,11 @@
       enemy.flashTimer = Math.max(enemy.flashTimer || 0, isClaw ? 0.15 : 0.09);
       if (isClaw) {
         enemy.hitStopTimer = enemy.elite ? 0.03 : 0.05;
-        // Claw D: claw connect hit-stop 30ms (elite 36ms) so the rake
+        // Claw D: claw connect hit-stop 30ms (elite 50ms, user
+        // 2026-12-12 batch: elite felt too light at 36) so the rake
         // reads as claw-to-flesh. Other triggers unchanged (elite
         // death stays 32ms, barrage still never triggers).
-        this._triggerHitStop(enemy.elite ? 36 : 30,
+        this._triggerHitStop(enemy.elite ? 50 : 30,
           enemy.elite ? 'claw-elite' : 'claw');
       }
       if (enemy.ai === 'ranged' || enemy.ai === 'dasher' || enemy.ai === 'heavy') {
@@ -59877,9 +59897,13 @@
         mergedXp.text = JB.t('xpGain', { v: xpFmt(Math.round(mergedXp.xpAmount * 10) / 10) });
         mergedXp.life = mergedXp.maxLife;
       } else if (xpGain > 0) {
+        const xpSide = (p.combo % 2) ? 1 : -1; // batch float layer:
+        // +xp drifts diagonally off the wolf's sides, clear of the
+        // combo counter over its head and damage numbers on enemies.
         this.floatingTexts.push({
-          x: p.x + (Math.random() - 0.5) * 22,
-          y: p.y - 34 * p.scale - (p.combo % 3) * 13,
+          x: p.x + xpSide * 52 * p.scale,
+          y: p.y - 8 * p.scale - (p.combo % 3) * 11,
+          vx: xpSide * 38,
           text: JB.t('xpGain', { v: xpFmt(xpGain) }),
           color: tier === 'elite' ? '#f6e8b1' : '#ff9a8a',
           size: tier === 'elite' ? 19 : (tier === 'normal' ? 15 : 16),
@@ -60333,6 +60357,7 @@
         const ft = this.floatingTexts[i];
         ft.life -= dt;
         ft.y -= 28 * dt;
+        if (ft.vx) ft.x += ft.vx * dt; // batch: diagonal xp floats
         if (ft.life <= 0) this.floatingTexts.splice(i, 1);
       }
     }
@@ -60448,6 +60473,7 @@
       const life = o.life || 0.44; // juice pack 2: torn-claw timing
       this.slashes.push({ x, y, angle, radius, color, life, maxLife: life,
         tier: o.tier || 0, marks: o.marks || 5, dir: o.dir || 1,
+        sizeK: o.sizeK || 1,
         stampSeed: (this._clawSwingSeq || 0) % 4 });
       if (this.slashes.length > 24) this.slashes.splice(0, this.slashes.length - 24);
     }
@@ -61451,6 +61477,7 @@
       var pct = p.level >= JB.LEVELS.length ? 100 :
         Math.min(100, Math.max(0, ((p.xp - curBase) / (nextXp - curBase)) * 100));
       setWidth(hudEls.xpFill, pct);
+      if (hudEls.xpFill) hudEls.xpFill.classList.toggle('full', pct >= 99.5);
       // Polish P3: displayed qi caps at 1280 (Lv9 overflow while the
       // pack timer runs, and Lv10 itself, never read past the cap).
       setText(hudEls.xpText, JB.t('xpLabel') + ' ' +
