@@ -274,6 +274,8 @@
   .ach-toast .ach-icon{flex-basis:42px;width:42px;height:42px;}
   .ach-toast-kicker{font-size:12px;letter-spacing:.25em;color:#cbb27a;}
   .ach-toast-name{font-size:17px;font-weight:900;color:#f6e8b1;}
+  #victoryBtnRow{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:40;
+    display:flex;gap:12px;justify-content:center;flex-wrap:wrap;}
   #victoryBadges{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:40;
     display:flex;gap:8px;flex-wrap:wrap;justify-content:center;pointer-events:none;
     max-width:94vw;}
@@ -430,6 +432,7 @@
     <div class="row" style="margin-top:18px;">
       <button id="btnResume" class="btn">繼續 (Esc)</button>
       <button id="btnRestart" class="btn btn-ghost">重開 (R)</button>
+      <button id="btnPauseHome" class="btn btn-ghost">返回主頁 (H)</button>
     </div>
   </div>
 </div>
@@ -456,7 +459,10 @@
   <canvas id="endClawCanvas" width="820" height="380" aria-hidden="true"></canvas>
   <h1 class="title" id="endTitle" style="font-size:44px;">倒下</h1>
   <div id="endStats" class="stats"></div>
-  <button id="btnRetry" class="btn">再嚟一局 (Enter)</button>
+  <div class="row">
+    <button id="btnRetry" class="btn">再嚟一局 (Enter)</button>
+    <button id="btnEndHome" class="btn btn-ghost">返回主頁 (H)</button>
+  </div>
 </div>
 
 <div id="metaPanel" class="hidden" role="dialog" aria-modal="true">
@@ -479,6 +485,10 @@
   </div>
 </div>
 <div id="achToasts" aria-live="polite"></div>
+<div id="victoryBtnRow" class="hidden">
+  <button id="btnVictoryRetry" class="btn">再嚟一局 (Enter)</button>
+  <button id="btnVictoryHome" class="btn btn-ghost">返回主頁 (H)</button>
+</div>
 <div id="victoryBadges" class="hidden"></div>
 
 <script>
@@ -595,7 +605,7 @@
       btnStart: '開始狩獵', levelUpTitle: '擇一演化', levelUpSub: '按 1 / 2 / 3 或點擊',
       traitTitle: '吞噬特性', traitSubFull: '特性槽已滿 · 按 {keys} 替換 · Esc 放棄',
       pauseTitle: '暫停', btnResume: '繼續 (Esc)', btnRestart: '重開 (R)',
-      endTitle: '倒下', btnRetry: '再嚟一局 (Enter)',
+      endTitle: '倒下', btnRetry: '再嚟一局 (Enter)', btnHome: '返回主頁 (H)',
       xpLabel: '妖力', devourLabel: '吞噬：', devourMid: ' · 吞噬 ',
       comboLabel: '連食 x', packWolves: '影狼 x', packLeft: '剩 {s} 秒',
       packDone: '已滿 30 秒', levelSuffix: '{n} 級', traitLabel: '特性 · ',
@@ -685,7 +695,7 @@
       btnStart: 'Start the Hunt', levelUpTitle: 'Choose One Evolution', levelUpSub: 'Press 1 / 2 / 3 or click',
       traitTitle: 'Devour Trait', traitSubFull: 'Trait slots full · Press {keys} to replace · Esc to discard',
       pauseTitle: 'Paused', btnResume: 'Resume (Esc)', btnRestart: 'Restart (R)',
-      endTitle: 'Fallen', btnRetry: 'Play Again (Enter)',
+      endTitle: 'Fallen', btnRetry: 'Play Again (Enter)', btnHome: 'Home (H)',
       xpLabel: 'Demon Qi', devourLabel: 'Devoured: ', devourMid: ' · Devoured ',
       comboLabel: 'Combo x', packWolves: 'Shadow wolves x', packLeft: '{s}s left',
       packDone: '30s complete', levelSuffix: 'Lv {n}', traitLabel: 'Trait · ',
@@ -57980,8 +57990,7 @@
         });
         ctx.fillStyle = '#f5d061';
         ctx.font = 'bold ' + Math.min(20, Math.max(16, w * 0.042)) + 'px "Noto Serif TC", serif';
-        ctx.strokeText(JB.t('victoryRestart'), w / 2, h * 0.68 + 168);
-        ctx.fillText(JB.t('victoryRestart'), w / 2, h * 0.68 + 168);
+        // DOM buttons (#victoryBtnRow) replace the old canvas restart hint.
         ctx.restore();
       }
       if (engine.eliteNotice && engine.eliteNotice.timer > 0
@@ -58318,6 +58327,7 @@
         if (this.state === 'defeat' || this.state === 'victory') {
           // Restart never replays the opening comic.
           if (e.key === 'Enter' || k === ' ' || k === 'r') this.startRun(this.selectedCharId);
+          else if (k === 'h') this.returnToMenu();
           return;
         }
         if (this.state === 'playing') {
@@ -58326,6 +58336,7 @@
         } else if (this.state === 'paused') {
           if (e.key === 'Escape' || k === 'p') this.togglePause();
           else if (k === 'r') this.startRun(this.selectedCharId);
+          else if (k === 'h') this.returnToMenu();
         }
       });
       global.addEventListener('keyup', (e) => {
@@ -58532,6 +58543,10 @@
     }
 
     returnToMenu() {
+      // Back-to-home (pause / defeat / victory): abandon the run
+      // without settling it (same as a mid-run refresh), wipe all
+      // run state so the menu and the next run start clean.
+      this.resetRun(this.selectedCharId);
       this.comic = null;
       this.keys = {};
       this.mouse.down = false;
@@ -61329,7 +61344,8 @@
     trait: document.getElementById('traitModal'),
     pause: document.getElementById('pauseModal'),
     loopGuard: document.getElementById('loopGuardModal'),
-    end: document.getElementById('endScreen')
+    end: document.getElementById('endScreen'),
+    victoryBtns: document.getElementById('victoryBtnRow')
   };
   function fmtTime(sec) {
     var s = Math.max(0, Math.floor(sec));
@@ -61342,6 +61358,7 @@
     els.pause.classList.add('hidden');
     els.loopGuard.classList.add('hidden');
     els.end.classList.add('hidden');
+    if (els.victoryBtns) els.victoryBtns.classList.add('hidden');
   }
   // HUD slim: touch devices (mobile) get the drag hint and a time-only
   // top-right line; desktop merges time + devour into one line.
@@ -61365,7 +61382,7 @@
       else if (state === 'playing') { els.hud.classList.remove('hidden'); }
       else if (state === 'paused') { els.hud.classList.remove('hidden'); els.pause.classList.remove('hidden'); }
       else if (state === 'trait') { els.hud.classList.remove('hidden'); els.trait.classList.remove('hidden'); }
-      else if (state === 'victory') { els.hud.classList.add('hidden'); }
+      else if (state === 'victory') { els.hud.classList.add('hidden'); if (els.victoryBtns) els.victoryBtns.classList.remove('hidden'); }
     },
     onTestSpeedChange: function (speed) {
       // Juice pack: dev test speed (F1-F4) stays functional for
@@ -61698,6 +61715,10 @@
     set('btnRestart', JB.t('btnRestart'));
     set('endTitle', JB.t('endTitle'));
     set('btnRetry', JB.t('btnRetry'));
+    set('btnVictoryRetry', JB.t('btnRetry'));
+    set('btnPauseHome', JB.t('btnHome'));
+    set('btnEndHome', JB.t('btnHome'));
+    set('btnVictoryHome', JB.t('btnHome'));
     if (typeof syncMuteBtn === 'function') syncMuteBtn(engine.audio.muted);
     var cv = document.getElementById('gameCanvas');
     if (cv) cv.setAttribute('aria-label', JB.t('ariaCanvas'));
@@ -61712,6 +61733,10 @@
   wireButton('btnRetry', function () { engine.startRun('wolf'); });
   wireButton('btnResume', function () { engine.togglePause(); });
   wireButton('btnRestart', function () { engine.startRun('wolf'); });
+  wireButton('btnPauseHome', function () { engine.returnToMenu(); });
+  wireButton('btnEndHome', function () { engine.returnToMenu(); });
+  wireButton('btnVictoryHome', function () { engine.returnToMenu(); });
+  wireButton('btnVictoryRetry', function () { engine.startRun('wolf'); });
   wireButton('btnLoopGuardResume', function () { engine.resumeLoopGuard(); });
   wireButton('btnTraitDiscard', function () { engine.discardTrait(); });
   wireButton('btnTouchContinue', function () {
